@@ -162,7 +162,7 @@
 
   <!-- Top Navigation HUD -->
   <header class="fixed top-0 inset-x-0 z-20 p-2 sm:p-4 pointer-events-none" style="padding-top: max(0.5rem, env(safe-area-inset-top));">
-    <div class="max-w-6xl mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
+    <div class="max-w-6xl mx-auto flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
       <!-- Brand + Active Region Button -->
       <div class="pointer-events-auto glass rounded-2xl px-2 sm:px-3 py-1.5 flex items-center gap-1.5 sm:gap-2 shrink-0">
         <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 flex items-center justify-center shadow-lg shadow-orange-500/25 shrink-0">
@@ -196,13 +196,13 @@
         </button>
       </nav>
 
-      <!-- Utility Controls -->
-      <div class="pointer-events-auto glass rounded-2xl p-1 flex items-center gap-0.5">
+      <!-- Utility Controls (Wraps cleanly onto Row 2 on mobile so all 5 tools stay visible) -->
+      <div class="pointer-events-auto glass rounded-2xl p-1 flex items-center justify-around sm:justify-start gap-0.5 w-full sm:w-auto">
         <button id="btn-parts-drawer" title="Browse detailed sub-parts list (like Skull -> Ear Ossicles, Cranium...)" class="glass-btn px-2 sm:px-2.5 h-8 sm:h-9 rounded-xl flex items-center gap-1.5 text-orange-400 font-bold text-xs" aria-label="Parts List">
-          <i data-lucide="list-tree" class="w-4 h-4"></i><span class="hidden lg:inline">Parts</span>
+          <i data-lucide="list-tree" class="w-4 h-4"></i><span class="sm:hidden lg:inline">Parts</span>
         </button>
-        <button id="btn-layers" title="Multi-layer 3D view (combine Bones, Muscles, Vessels...)" class="glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-cyan-400" aria-label="Multi-Layer 3D View">
-          <i data-lucide="layers-3" class="w-4 h-4"></i>
+        <button id="btn-layers" title="Multi-layer 3D view (combine Bones, Muscles, Vessels...)" class="glass-btn px-2 sm:px-0 sm:w-9 h-8 sm:h-9 rounded-xl flex items-center justify-center gap-1 text-cyan-400 text-xs font-semibold" aria-label="Multi-Layer 3D View">
+          <i data-lucide="layers-3" class="w-4 h-4"></i><span class="sm:hidden">Layers</span>
         </button>
         <button id="btn-xray" title="Toggle X-Ray ghosting (see deep structures)" class="glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Toggle X-Ray Mode">
           <i data-lucide="scan-eye" class="w-4 h-4"></i>
@@ -218,7 +218,7 @@
   </header>
 
   <!-- Left Floating Stats Pill & Active Region Pill -->
-  <aside id="stats-hud" class="fixed top-20 left-3 sm:left-5 z-20 pointer-events-none flex flex-col gap-2">
+  <aside id="stats-hud" class="fixed top-[6.6rem] sm:top-20 left-2 sm:left-5 z-20 pointer-events-none flex flex-col gap-2">
     <div class="pointer-events-auto glass rounded-2xl px-3.5 py-2.5 flex items-center gap-3.5 text-xs sm:text-sm">
       <div class="flex items-center gap-1.5" title="Current Streak">
         <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i>
@@ -275,7 +275,7 @@
   </aside>
 
   <!-- Right Floating Camera & Zoom Controls -->
-  <div class="fixed top-16 sm:top-20 right-2 sm:right-5 z-20 flex flex-col gap-1 sm:gap-1.5">
+  <div class="fixed top-[6.6rem] sm:top-20 right-2 sm:right-5 z-20 flex flex-col gap-1 sm:gap-1.5">
     <button id="btn-zoom-in" title="Zoom in" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Zoom In">
       <i data-lucide="zoom-in" class="w-4 h-4"></i>
     </button>
@@ -300,7 +300,7 @@
   </div>
 
   <!-- Explore Mode Search & Floating Inspector Card -->
-  <div id="explore-search-bar" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 w-[84%] max-w-sm">
+  <div id="explore-search-bar" class="hidden fixed top-[6.6rem] sm:top-20 left-1/2 -translate-x-1/2 z-20 w-[84%] max-w-sm">
     <div class="glass rounded-2xl p-1.5 relative">
       <div class="flex items-center gap-2 px-2.5">
         <i data-lucide="search" class="w-4 h-4 opacity-60 shrink-0"></i>
@@ -311,7 +311,7 @@
   </div>
 
   <!-- Floating Peel/Hide & Isolation Status Bar -->
-  <div id="hidden-bar" class="hidden fixed top-32 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 glass rounded-full px-3.5 py-1.5 text-xs font-semibold">
+  <div id="hidden-bar" class="hidden fixed top-[9.6rem] sm:top-32 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 glass rounded-full px-3.5 py-1.5 text-xs font-semibold">
     <span id="hidden-bar-label" class="text-cyan-300"></span>
     <button id="btn-undo-hide" type="button" class="hidden px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/15 transition-colors">Undo</button>
     <button id="btn-show-all-hidden" type="button" class="px-2.5 py-0.5 rounded-full bg-orange-500 hover:bg-orange-400 text-white font-bold transition-colors">Show All</button>
@@ -501,7 +501,7 @@
   </div>
 
   <!-- Multi-Layer 3D Atlas Floating Drawer -->
-  <aside id="layers-drawer" class="hidden fixed top-20 right-16 z-30 w-72 max-w-[82vw] glass rounded-3xl p-4 space-y-3 transition-all">
+  <aside id="layers-drawer" class="hidden fixed top-[6.6rem] right-2 sm:top-20 sm:right-16 z-30 w-72 max-w-[92vw] sm:max-w-[82vw] glass rounded-3xl p-4 space-y-3 transition-all">
     <div class="flex items-center justify-between">
       <div>
         <h3 class="text-sm font-extrabold flex items-center gap-1.5">
@@ -3224,7 +3224,7 @@
           state.systems.push(sysObj);
         }
         const card = document.createElement('div');
-        card.className = `rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+        card.className = `rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 cursor-pointer ${
           state.activeSystemId === sysObj.id ? 'bg-blue-500/15 border-blue-400/50' : 'bg-white/5 border-white/10 hover:bg-white/10'
         }`;
         card.innerHTML = `
@@ -3242,18 +3242,24 @@
           </div>
           <div class="flex items-center gap-2 pt-1">
             <button type="button" class="org-explore-btn flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-colors">
-              Explore Isolated
+              Free View
             </button>
             <button type="button" class="org-play-btn flex-1 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-xs transition-colors">
               Play Quiz
             </button>
           </div>
         `;
-        card.querySelector('.org-explore-btn').addEventListener('click', () => {
+        card.addEventListener('click', () => {
           showAllHiddenAndUnisolate();
-          selectSystemAndRegion(sysObj, 'all', true, 'explore');
+          selectSystemAndRegion(sysObj, 'all', false, 'explore');
         });
-        card.querySelector('.org-play-btn').addEventListener('click', () => {
+        card.querySelector('.org-explore-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
+          showAllHiddenAndUnisolate();
+          selectSystemAndRegion(sysObj, 'all', false, 'explore');
+        });
+        card.querySelector('.org-play-btn').addEventListener('click', (e) => {
+          e.stopPropagation();
           showAllHiddenAndUnisolate();
           selectSystemAndRegion(sysObj, 'all', false, 'play');
         });
@@ -3282,7 +3288,7 @@
       const isCurrent = (state.activeSystemId === sys.id && state.activeRegionId === reg.id);
 
       const card = document.createElement('div');
-      card.className = `rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+      card.className = `rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 cursor-pointer ${
         isCurrent ? 'bg-orange-500/15 border-orange-400/50' : 'bg-white/5 border-white/10 hover:bg-white/10'
       }`;
       card.innerHTML = `
@@ -3301,20 +3307,32 @@
           </div>
           <p class="text-xs opacity-70 leading-relaxed">${reg.desc}</p>
         </div>
-        <div class="flex items-center gap-2 pt-1">
+        <div class="flex items-center gap-1.5 pt-1">
+          <button type="button" class="reg-freeview-btn flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-colors">
+            Free View
+          </button>
           <button type="button" class="reg-play-btn flex-1 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-xs transition-colors">
             Play Quiz
           </button>
-          <button type="button" class="reg-explore-btn flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 font-bold text-xs transition-colors">
-            Sub-Parts
+          <button type="button" class="reg-explore-btn px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 font-bold text-xs transition-colors">
+            Parts
           </button>
         </div>
       `;
 
-      card.querySelector('.reg-play-btn').addEventListener('click', () => {
+      card.addEventListener('click', () => {
+        selectSystemAndRegion(sys, reg.id, false, 'explore');
+      });
+      card.querySelector('.reg-freeview-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectSystemAndRegion(sys, reg.id, false, 'explore');
+      });
+      card.querySelector('.reg-play-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
         selectSystemAndRegion(sys, reg.id, false, 'play');
       });
-      card.querySelector('.reg-explore-btn').addEventListener('click', () => {
+      card.querySelector('.reg-explore-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
         selectSystemAndRegion(sys, reg.id, true, 'explore');
       });
       grid.appendChild(card);
