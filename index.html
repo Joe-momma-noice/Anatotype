@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#080b12" />
   <meta name="description" content="Interactive 3D Human Anatomy explorer and typing quiz with 2,800+ structures, layer peeling, organ isolation, and HD HuBMAP models." />
   <link rel="manifest" href="./manifest.json" />
@@ -67,8 +67,9 @@
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0;
-      width: 100%; height: 100%;
+      width: 100%; height: 100%; height: 100dvh;
       overflow: hidden;
+      overscroll-behavior: none;
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       background: var(--bg-studio);
       color: var(--text-primary);
@@ -76,10 +77,15 @@
     }
     #studio-canvas-wrap {
       position: fixed; inset: 0;
-      width: 100%; height: 100%;
+      width: 100%; height: 100%; height: 100dvh;
       z-index: 1;
       touch-action: none;
       cursor: grab;
+    }
+    @media (max-width: 639px) {
+      #play-hud, #explore-card {
+        padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+      }
     }
     #studio-canvas-wrap:active { cursor: grabbing; }
     .glass {
@@ -155,15 +161,15 @@
   </div>
 
   <!-- Top Navigation HUD -->
-  <header class="fixed top-0 inset-x-0 z-20 p-3 sm:p-4 pointer-events-none">
-    <div class="max-w-6xl mx-auto flex items-center justify-between gap-2">
+  <header class="fixed top-0 inset-x-0 z-20 p-2 sm:p-4 pointer-events-none" style="padding-top: max(0.5rem, env(safe-area-inset-top));">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-1.5 sm:gap-2">
       <!-- Brand + Active Region Button -->
-      <div class="pointer-events-auto glass rounded-2xl px-3 py-1.5 flex items-center gap-2">
+      <div class="pointer-events-auto glass rounded-2xl px-2 sm:px-3 py-1.5 flex items-center gap-1.5 sm:gap-2 shrink-0">
         <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 flex items-center justify-center shadow-lg shadow-orange-500/25 shrink-0">
           <i data-lucide="activity" class="w-4 h-4 text-white"></i>
         </div>
         <div class="leading-tight flex items-center gap-2">
-          <span class="font-extrabold tracking-tight text-sm sm:text-base">Anato<span class="text-orange-400">Type</span></span>
+          <span class="hidden sm:inline font-extrabold tracking-tight text-sm sm:text-base">Anato<span class="text-orange-400">Type</span></span>
           <button id="active-pack-badge" type="button" title="Click to switch system or body region (Skull, Ribs, Spine...)" class="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 hover:bg-orange-500/25 transition-colors">
             Loading...
           </button>
@@ -172,19 +178,19 @@
 
       <!-- Mode Switcher Pills -->
       <nav class="pointer-events-auto glass rounded-2xl p-1 flex items-center gap-0.5 sm:gap-1" aria-label="Game modes">
-        <button id="mode-explore" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100">
-          <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-400"></i><span>Free View</span>
+        <button id="mode-explore" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1 sm:gap-1.5 opacity-80 hover:opacity-100">
+          <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-400"></i><span class="hidden sm:inline">Free View</span><span class="sm:hidden">View</span>
         </button>
-        <button id="mode-play" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-cyan-500 text-slate-950 shadow-sm">
+        <button id="mode-play" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1 sm:gap-1.5 bg-cyan-500 text-slate-950 shadow-sm">
           <i data-lucide="keyboard" class="w-3.5 h-3.5"></i><span>Play</span>
         </button>
-        <button id="mode-topics" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100">
+        <button id="mode-topics" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100" aria-label="Regions">
           <i data-lucide="grid-2x2" class="w-3.5 h-3.5 text-orange-400"></i><span class="hidden sm:inline">Regions</span>
         </button>
-        <button id="mode-daily" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100">
+        <button id="mode-daily" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100" aria-label="Daily">
           <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-400"></i><span class="hidden sm:inline">Daily</span>
         </button>
-        <button id="mode-review" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100 relative">
+        <button id="mode-review" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100 relative" aria-label="Review">
           <i data-lucide="repeat" class="w-3.5 h-3.5 text-rose-400"></i><span class="hidden sm:inline">Review</span>
           <span id="review-count-badge" class="hidden text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-rose-500 text-white leading-tight">0</span>
         </button>
@@ -269,26 +275,26 @@
   </aside>
 
   <!-- Right Floating Camera & Zoom Controls -->
-  <div class="fixed top-20 right-3 sm:right-5 z-20 flex flex-col gap-1.5">
-    <button id="btn-zoom-in" title="Zoom in" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Zoom In">
+  <div class="fixed top-16 sm:top-20 right-2 sm:right-5 z-20 flex flex-col gap-1 sm:gap-1.5">
+    <button id="btn-zoom-in" title="Zoom in" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Zoom In">
       <i data-lucide="zoom-in" class="w-4 h-4"></i>
     </button>
-    <button id="btn-zoom-out" title="Zoom out" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Zoom Out">
+    <button id="btn-zoom-out" title="Zoom out" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Zoom Out">
       <i data-lucide="zoom-out" class="w-4 h-4"></i>
     </button>
-    <button id="btn-focus" title="Focus highlighted structure (Space)" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center text-orange-400" aria-label="Focus Highlighted Structure">
+    <button id="btn-focus" title="Focus highlighted structure (Space)" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-orange-400" aria-label="Focus Highlighted Structure">
       <i data-lucide="crosshair" class="w-4 h-4"></i>
     </button>
-    <button id="btn-reset-view" title="Frame current region or full body" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Frame View">
+    <button id="btn-reset-view" title="Frame current region or full body" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Frame View">
       <i data-lucide="maximize-2" class="w-4 h-4"></i>
     </button>
-    <button id="btn-autorotate" title="Toggle gentle spin" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Toggle Auto-Rotate">
+    <button id="btn-autorotate" title="Toggle gentle spin" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Toggle Auto-Rotate">
       <i data-lucide="rotate-cw" class="w-4 h-4"></i>
     </button>
-    <button id="btn-import" title="Load your own .glb / .gltf 3D file" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center opacity-80 hover:opacity-100" aria-label="Import 3D Model">
+    <button id="btn-import" title="Load your own .glb / .gltf 3D file" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center opacity-80 hover:opacity-100" aria-label="Import 3D Model">
       <i data-lucide="upload" class="w-4 h-4"></i>
     </button>
-    <button id="btn-credits" title="Dataset & Credits (Z-Anatomy)" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center opacity-70 hover:opacity-100" aria-label="Credits">
+    <button id="btn-credits" title="Dataset & Credits (Z-Anatomy)" class="glass glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center opacity-70 hover:opacity-100" aria-label="Credits">
       <i data-lucide="info" class="w-4 h-4"></i>
     </button>
   </div>
@@ -311,7 +317,7 @@
     <button id="btn-show-all-hidden" type="button" class="px-2.5 py-0.5 rounded-full bg-orange-500 hover:bg-orange-400 text-white font-bold transition-colors">Show All</button>
   </div>
 
-  <div id="explore-card" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-md glass rounded-3xl p-5 transition-all">
+  <div id="explore-card" class="hidden fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 w-[94%] sm:w-[92%] max-w-md glass rounded-3xl p-3.5 sm:p-5 transition-all">
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
@@ -401,9 +407,10 @@
     </div>
   </main>
 
-  <!-- AnatoMax-Style Scrollable Detailed Sub-Parts Slide-Over Drawer -->
-  <aside id="parts-drawer" class="hidden fixed inset-y-4 right-4 z-30 w-[90vw] max-w-sm glass rounded-3xl flex flex-col overflow-hidden">
-    <div class="p-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+  <!-- AnatoMax-Style Scrollable Detailed Sub-Parts Slide-Over Drawer (Bottom Sheet on Phones) -->
+  <aside id="parts-drawer" class="hidden fixed inset-x-2 bottom-2 h-[54dvh] sm:inset-x-auto sm:inset-y-4 sm:right-4 sm:h-auto sm:w-[90vw] sm:max-w-sm z-30 glass rounded-3xl flex flex-col overflow-hidden">
+    <div class="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0"><div class="w-10 h-1 rounded-full bg-white/25"></div></div>
+    <div class="px-4 py-3 sm:p-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
       <div class="min-w-0">
         <h3 id="parts-drawer-title" class="text-base font-extrabold truncate">Skull & Head</h3>
         <p id="parts-drawer-sub" class="text-[11px] opacity-65 truncate">Click a group to focus in 3D &amp; expand its sub-parts</p>
@@ -1067,9 +1074,10 @@
     scene = new THREE.Scene();
     clock = new THREE.Clock();
 
+    const isMobileGPU = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
     camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.01, 100);
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileGPU ? 1.5 : 2));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1083,8 +1091,9 @@
     const key = new THREE.DirectionalLight(0xfffef9, 1.68);
     key.position.set(-2.6, 4.2, 3.8);
     key.castShadow = true;
-    key.shadow.mapSize.width = 2048;
-    key.shadow.mapSize.height = 2048;
+    const shadowRes = isMobileGPU ? 1024 : 2048;
+    key.shadow.mapSize.width = shadowRes;
+    key.shadow.mapSize.height = shadowRes;
     key.shadow.camera.near = 0.05;
     key.shadow.camera.far = 14;
     const d = 2.0;
@@ -1121,6 +1130,9 @@
 
     bindPointerControls(container);
     window.addEventListener('resize', handleResize);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', handleResize);
+    }
     animate();
   }
 
@@ -2132,19 +2144,22 @@
     el.addEventListener('contextmenu', e => e.preventDefault());
 
     el.addEventListener('pointerdown', (e) => {
+      if (camCtrl.isPinching) return;
       camCtrl.isDragging = true;
+      camCtrl.activePointerId = e.pointerId;
       // Right-click / Middle-click / Shift+drag does free 3D tilt + sideways pan;
-      // Left-click seamlessly combines horizontal 360° rotate + vertical drag-scroll up & down the body!
+      // Left-click / 1-finger drag seamlessly combines horizontal 360° rotate + vertical drag-scroll up & down the body!
       camCtrl.isPanning = (e.button === 2 || e.button === 1 || e.shiftKey);
       camCtrl.prevX = e.clientX;
       camCtrl.prevY = e.clientY;
       camCtrl.dragDist = 0;
       el.style.cursor = 'grabbing';
-      el.setPointerCapture(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
     });
 
     el.addEventListener('pointermove', (e) => {
-      if (!camCtrl.isDragging) return;
+      if (!camCtrl.isDragging || camCtrl.isPinching) return;
+      if (camCtrl.activePointerId != null && e.pointerId !== camCtrl.activePointerId) return;
       const dx = e.clientX - camCtrl.prevX;
       const dy = e.clientY - camCtrl.prevY;
       camCtrl.dragDist += Math.hypot(dx, dy);
@@ -2156,18 +2171,24 @@
         camCtrl.targetPolar = Math.max(0.15, Math.min(Math.PI - 0.15, camCtrl.targetPolar - dy * 0.0075));
         panCameraByPixels(dx, 0);
       } else {
-        // Left-click drag: horizontal rotates 360° AND vertical glides straight up & down the body!
+        // Left-click / 1-finger drag: horizontal rotates 360° AND vertical glides straight up & down the body!
         camCtrl.targetAzimuth -= dx * 0.0075;
         panCameraByPixels(0, dy);
       }
     });
 
     const endDrag = (e) => {
-      if (!camCtrl.isDragging) return;
+      if (camCtrl.activePointerId != null && e.pointerId !== camCtrl.activePointerId) return;
+      const wasDragging = camCtrl.isDragging;
+      const wasPinching = camCtrl.isPinching;
       camCtrl.isDragging = false;
       camCtrl.isPanning = false;
+      camCtrl.activePointerId = null;
       el.style.cursor = '';
-      if (camCtrl.dragDist < 6) handleCanvasTap(e.clientX, e.clientY);
+      const tapLimit = e.pointerType === 'touch' ? 10 : 6;
+      if (wasDragging && !wasPinching && camCtrl.dragDist < tapLimit) {
+        handleCanvasTap(e.clientX, e.clientY);
+      }
     };
     el.addEventListener('pointerup', endDrag);
     el.addEventListener('pointercancel', endDrag);
@@ -2183,7 +2204,10 @@
     }, { passive: false });
 
     el.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 2) {
+      if (e.touches.length >= 2) {
+        camCtrl.isPinching = true;
+        camCtrl.isDragging = false;
+        camCtrl.activePointerId = null;
         camCtrl.pinchDist = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
@@ -2195,6 +2219,7 @@
 
     el.addEventListener('touchmove', (e) => {
       if (e.touches.length === 2 && camCtrl.pinchDist > 0) {
+        e.preventDefault();
         const d = Math.hypot(
           e.touches[0].clientX - e.touches[1].clientX,
           e.touches[0].clientY - e.touches[1].clientY
@@ -2208,7 +2233,18 @@
         camCtrl.pinchMidX = midX;
         camCtrl.pinchMidY = midY;
       }
-    }, { passive: true });
+    }, { passive: false });
+
+    const endPinch = (e) => {
+      if (e.touches.length < 2) {
+        camCtrl.pinchDist = 0;
+      }
+      if (e.touches.length === 0) {
+        camCtrl.isPinching = false;
+      }
+    };
+    el.addEventListener('touchend', endPinch, { passive: true });
+    el.addEventListener('touchcancel', endPinch, { passive: true });
   }
 
   function handleCanvasTap(clientX, clientY) {
