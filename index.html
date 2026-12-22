@@ -178,10 +178,10 @@
 
       <!-- Mode Switcher Pills -->
       <nav class="pointer-events-auto glass rounded-2xl p-1 flex items-center gap-0.5 sm:gap-1" aria-label="Game modes">
-        <button id="mode-explore" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1 sm:gap-1.5 opacity-80 hover:opacity-100">
+        <button id="mode-explore" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1 sm:gap-1.5 bg-cyan-500 text-slate-950 shadow-sm">
           <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-400"></i><span class="hidden sm:inline">Free View</span><span class="sm:hidden">View</span>
         </button>
-        <button id="mode-play" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1 sm:gap-1.5 bg-cyan-500 text-slate-950 shadow-sm">
+        <button id="mode-play" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1 sm:gap-1.5 opacity-80 hover:opacity-100">
           <i data-lucide="keyboard" class="w-3.5 h-3.5"></i><span>Play</span>
         </button>
         <button id="mode-topics" class="mode-btn px-2 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100" aria-label="Regions">
@@ -935,7 +935,7 @@
   // =========================================================================
   const STORAGE_KEY = 'anatotype_full_v2';
   const state = {
-    mode: 'play',
+    mode: 'explore',
     systems: [],
     activeSystemId: null,
     modalSystemId: null,
@@ -1058,6 +1058,10 @@
     // Cardiovascular (and HuBMAP Heart) always use solid orange only
     if (activeSysId === 'cardiovascular' || activeSysId === 'hubmap_heart') {
       return HIGHLIGHT_PALETTES[0];
+    }
+    // Muscular system always uses deep purple only
+    if (activeSysId === 'muscular') {
+      return HIGHLIGHT_PALETTES[1];
     }
     const key = String(targetKey || '');
     if (key && key !== lastHighlightTargetKey) {
@@ -3870,8 +3874,7 @@
       const startSys = state.systems.find(s => s.id.includes('skel')) || state.systems[0];
       const ok = await loadSystemGLB(startSys);
       if (ok) {
-        setMode('play');
-        pickNextPart();
+        setMode('explore');
         return;
       }
     }

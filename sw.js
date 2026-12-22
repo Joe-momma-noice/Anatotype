@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anatotype-offline-v21';
+const CACHE_NAME = 'anatotype-offline-v22';
 const CORE_ASSETS = [
   './',
   './index.html',
