@@ -1,0 +1,50 @@
+[
+  {
+    "id": "hubmap_heart",
+    "name": "Heart (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-heart.glb",
+    "source": "HuBMAP HRA v1.3 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_brain",
+    "name": "Brain (HuBMAP Allen 3D)",
+    "file": "models/hubmap/3d-vh-m-allen-brain.glb",
+    "source": "HuBMAP HRA v1.3 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_lung",
+    "name": "Lungs (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-lung.glb",
+    "source": "HuBMAP HRA v1.4 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_liver",
+    "name": "Liver (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-liver.glb",
+    "source": "HuBMAP HRA v1.2 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_kidney",
+    "name": "Kidney (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-kidney-l.glb",
+    "source": "HuBMAP HRA v1.3 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_spleen",
+    "name": "Spleen (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-spleen.glb",
+    "source": "HuBMAP HRA v1.3 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_pancreas",
+    "name": "Pancreas (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-pancreas.glb",
+    "source": "HuBMAP HRA v1.3 (CC BY 4.0)"
+  },
+  {
+    "id": "hubmap_eye",
+    "name": "Eye (HuBMAP High-Detail)",
+    "file": "models/hubmap/3d-vh-m-eye-l.glb",
+    "source": "HuBMAP HRA v1.3 (CC BY 4.0)"
+  }
+]

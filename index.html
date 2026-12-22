@@ -1,0 +1,3844 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#080b12" />
+  <meta name="description" content="Interactive 3D Human Anatomy explorer and typing quiz with 2,800+ structures, layer peeling, organ isolation, and HD HuBMAP models." />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <title>AnatoType — Interactive 3D Human Anatomy</title>
+  <script src="./vendor/tailwind.js"></script>
+  <script src="./vendor/three.min.js"></script>
+  <script src="./vendor/GLTFLoader.js"></script>
+  <script src="./vendor/DRACOLoader.js"></script>
+  <script src="./vendor/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'] },
+          colors: {
+            obsidian: '#080b12',
+            surface: '#111624',
+            accent: '#22d3ee',
+            coral: '#ff4d1a'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg-studio: radial-gradient(circle at 50% 42%, #151e30 0%, #0a0e17 55%, #05070c 100%);
+      --glass-bg: rgba(13, 19, 32, 0.80);
+      --glass-border: rgba(255, 255, 255, 0.10);
+      --glass-hover: rgba(255, 255, 255, 0.09);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --input-bg: rgba(9, 13, 22, 0.90);
+      --scroll-thumb: rgba(148, 163, 184, 0.35);
+    }
+    html:not(.dark) {
+      --bg-studio: radial-gradient(circle at 50% 38%, #ffffff 0%, #f4f7fb 56%, #e3ebf5 100%);
+      --glass-bg: rgba(255, 255, 255, 0.92);
+      --glass-border: rgba(15, 23, 42, 0.12);
+      --glass-hover: rgba(15, 23, 42, 0.06);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --input-bg: rgba(248, 250, 252, 0.98);
+      --scroll-thumb: rgba(100, 116, 139, 0.42);
+    }
+    html:not(.dark) .glass {
+      box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.14), 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    html:not(.dark) .bg-white\/5 { background-color: rgba(15, 23, 42, 0.04) !important; }
+    html:not(.dark) .bg-white\/10 { background-color: rgba(15, 23, 42, 0.07) !important; }
+    html:not(.dark) .hover\:bg-white\/10:hover,
+    html:not(.dark) .hover\:bg-white\/15:hover { background-color: rgba(15, 23, 42, 0.11) !important; }
+    html:not(.dark) .border-white\/10,
+    html:not(.dark) .border-white\/15 { border-color: rgba(15, 23, 42, 0.12) !important; }
+    html:not(.dark) .text-blue-300 { color: #1d4ed8 !important; }
+    html:not(.dark) .text-cyan-300,
+    html:not(.dark) .text-cyan-300\/80 { color: #0e7490 !important; }
+    html:not(.dark) .text-orange-300 { color: #c2410c !important; }
+    html:not(.dark) .text-amber-300 { color: #b45309 !important; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg-studio);
+      color: var(--text-primary);
+      transition: background 0.35s ease, color 0.25s ease;
+    }
+    #studio-canvas-wrap {
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      z-index: 1;
+      touch-action: none;
+      cursor: grab;
+    }
+    #studio-canvas-wrap:active { cursor: grabbing; }
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 38px -12px rgba(0, 0, 0, 0.42);
+    }
+    .glass-btn {
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease;
+    }
+    .glass-btn:hover { background: var(--glass-hover); }
+    .glass-btn:active { transform: scale(0.95); }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-7px); }
+      40% { transform: translateX(6px); }
+      60% { transform: translateX(-4px); }
+      80% { transform: translateX(3px); }
+    }
+    .animate-shake { animation: shake 0.34s cubic-bezier(.36,.07,.19,.97) both; }
+
+    @keyframes popSuccess {
+      0% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      50% { transform: scale(1.015); box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+      100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .animate-success { animation: popSuccess 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translateY(10px) scale(0.92); }
+      20% { opacity: 1; transform: translateY(0) scale(1.02); }
+      80% { opacity: 1; transform: translateY(-10px) scale(1); }
+      100% { opacity: 0; transform: translateY(-22px) scale(0.96); }
+    }
+    .float-badge { animation: floatUp 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .modal-backdrop {
+      background: rgba(5, 8, 15, 0.68);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    /* Smooth visible thin scrollbars for all lists & drawers */
+    .thin-scroll {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) transparent;
+    }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+  </style>
+</head>
+<body class="select-none">
+
+  <!-- Full-Bleed 3D Studio Viewport -->
+  <div id="studio-canvas-wrap" aria-label="Interactive 3D Human Anatomy Model"></div>
+
+  <!-- Sleek Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 z-30 pointer-events-none flex items-center justify-center transition-opacity duration-300">
+    <div class="glass rounded-3xl px-6 py-5 flex items-center gap-4 max-w-sm">
+      <div class="w-10 h-10 rounded-2xl border-2 border-cyan-400/25 border-t-cyan-400 animate-spin shrink-0"></div>
+      <div class="min-w-0">
+        <div id="loading-title" class="font-bold text-sm truncate">Loading 3D Human Anatomy...</div>
+        <div id="loading-sub" class="text-xs opacity-70 mt-0.5 truncate">Loading local 3D atlas (2,827 parts · 100% offline)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation HUD -->
+  <header class="fixed top-0 inset-x-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-2">
+      <!-- Brand + Active Region Button -->
+      <div class="pointer-events-auto glass rounded-2xl px-3 py-1.5 flex items-center gap-2">
+        <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 flex items-center justify-center shadow-lg shadow-orange-500/25 shrink-0">
+          <i data-lucide="activity" class="w-4 h-4 text-white"></i>
+        </div>
+        <div class="leading-tight flex items-center gap-2">
+          <span class="font-extrabold tracking-tight text-sm sm:text-base">Anato<span class="text-orange-400">Type</span></span>
+          <button id="active-pack-badge" type="button" title="Click to switch system or body region (Skull, Ribs, Spine...)" class="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 hover:bg-orange-500/25 transition-colors">
+            Loading...
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Pills -->
+      <nav class="pointer-events-auto glass rounded-2xl p-1 flex items-center gap-0.5 sm:gap-1" aria-label="Game modes">
+        <button id="mode-explore" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100">
+          <i data-lucide="eye" class="w-3.5 h-3.5 text-blue-400"></i><span>Free View</span>
+        </button>
+        <button id="mode-play" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-cyan-500 text-slate-950 shadow-sm">
+          <i data-lucide="keyboard" class="w-3.5 h-3.5"></i><span>Play</span>
+        </button>
+        <button id="mode-topics" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100">
+          <i data-lucide="grid-2x2" class="w-3.5 h-3.5 text-orange-400"></i><span class="hidden sm:inline">Regions</span>
+        </button>
+        <button id="mode-daily" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100">
+          <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-400"></i><span class="hidden sm:inline">Daily</span>
+        </button>
+        <button id="mode-review" class="mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 opacity-80 hover:opacity-100 relative">
+          <i data-lucide="repeat" class="w-3.5 h-3.5 text-rose-400"></i><span class="hidden sm:inline">Review</span>
+          <span id="review-count-badge" class="hidden text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-rose-500 text-white leading-tight">0</span>
+        </button>
+      </nav>
+
+      <!-- Utility Controls -->
+      <div class="pointer-events-auto glass rounded-2xl p-1 flex items-center gap-0.5">
+        <button id="btn-parts-drawer" title="Browse detailed sub-parts list (like Skull -> Ear Ossicles, Cranium...)" class="glass-btn px-2 sm:px-2.5 h-8 sm:h-9 rounded-xl flex items-center gap-1.5 text-orange-400 font-bold text-xs" aria-label="Parts List">
+          <i data-lucide="list-tree" class="w-4 h-4"></i><span class="hidden lg:inline">Parts</span>
+        </button>
+        <button id="btn-layers" title="Multi-layer 3D view (combine Bones, Muscles, Vessels...)" class="glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-cyan-400" aria-label="Multi-Layer 3D View">
+          <i data-lucide="layers-3" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-xray" title="Toggle X-Ray ghosting (see deep structures)" class="glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Toggle X-Ray Mode">
+          <i data-lucide="scan-eye" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-sound" title="Toggle sound effects" class="glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Toggle Sound">
+          <i data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-theme" title="Toggle dark/light mode" class="glass-btn w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center" aria-label="Toggle Theme">
+          <i data-lucide="sun" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Left Floating Stats Pill & Active Region Pill -->
+  <aside id="stats-hud" class="fixed top-20 left-3 sm:left-5 z-20 pointer-events-none flex flex-col gap-2">
+    <div class="pointer-events-auto glass rounded-2xl px-3.5 py-2.5 flex items-center gap-3.5 text-xs sm:text-sm">
+      <div class="flex items-center gap-1.5" title="Current Streak">
+        <i data-lucide="flame" class="w-4 h-4 text-amber-400"></i>
+        <span id="stat-streak" class="font-bold tabular-nums">0</span>
+      </div>
+      <div class="w-px h-4 bg-white/10"></div>
+      <div class="flex items-center gap-1.5" title="Mastered in current region">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="stat-progress" class="font-bold tabular-nums">0 / 0</span>
+      </div>
+      <div class="hidden sm:block w-px h-4 bg-white/10"></div>
+      <div class="hidden sm:flex items-center gap-1.5" title="Accuracy">
+        <i data-lucide="target" class="w-4 h-4 text-cyan-400"></i>
+        <span id="stat-accuracy" class="font-bold tabular-nums">100%</span>
+      </div>
+      <div class="w-px h-4 bg-white/10"></div>
+      <button id="btn-open-missed" type="button" class="flex items-center gap-1.5 hover:text-rose-400 transition-colors" title="Missed & due for spaced repetition">
+        <i data-lucide="clock" class="w-4 h-4 text-rose-400"></i>
+        <span id="stat-due" class="font-bold tabular-nums">0 due</span>
+      </button>
+    </div>
+
+    <!-- Active Isolated Region / Sub-Group Pill -->
+    <div id="region-pill" class="hidden pointer-events-auto glass rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs">
+      <span class="w-2 h-2 rounded-full bg-orange-400 shrink-0"></span>
+      <span id="region-pill-text" class="font-bold text-orange-300">Skull & Head</span>
+      <button id="btn-clear-region" type="button" class="ml-1 px-1.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-bold transition-colors" title="Show full body">
+        Full Body
+      </button>
+    </div>
+
+    <!-- Active Keyword Filter Pill -->
+    <div id="filter-pill" class="hidden pointer-events-auto glass rounded-2xl px-3 py-1.5 flex items-center gap-2 text-xs">
+      <span class="opacity-70">Filter:</span>
+      <span id="filter-pill-text" class="font-bold text-cyan-400"></span>
+      <button id="btn-clear-filter" class="ml-1 hover:text-rose-400 transition-colors" title="Clear filter">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- Daily Progress Bar -->
+    <div id="daily-banner" class="hidden pointer-events-auto glass rounded-2xl px-3.5 py-2 flex items-center gap-2.5 text-xs">
+      <span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 font-bold">DAILY</span>
+      <span id="daily-counter" class="font-semibold tabular-nums">1 / 10</span>
+      <span id="daily-timer" class="opacity-70 tabular-nums ml-auto">00:00</span>
+    </div>
+
+    <!-- Review Mode Banner -->
+    <div id="review-banner" class="hidden pointer-events-auto glass rounded-2xl px-3.5 py-2 flex items-center gap-2.5 text-xs">
+      <span class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 font-bold">SRS REVIEW</span>
+      <span id="review-remaining" class="font-semibold tabular-nums">0 left</span>
+      <button id="btn-view-missed-list" type="button" class="ml-auto text-cyan-400 hover:underline font-semibold">Missed List</button>
+    </div>
+  </aside>
+
+  <!-- Right Floating Camera & Zoom Controls -->
+  <div class="fixed top-20 right-3 sm:right-5 z-20 flex flex-col gap-1.5">
+    <button id="btn-zoom-in" title="Zoom in" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Zoom In">
+      <i data-lucide="zoom-in" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-zoom-out" title="Zoom out" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Zoom Out">
+      <i data-lucide="zoom-out" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-focus" title="Focus highlighted structure (Space)" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center text-orange-400" aria-label="Focus Highlighted Structure">
+      <i data-lucide="crosshair" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-reset-view" title="Frame current region or full body" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Frame View">
+      <i data-lucide="maximize-2" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-autorotate" title="Toggle gentle spin" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Toggle Auto-Rotate">
+      <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-import" title="Load your own .glb / .gltf 3D file" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center opacity-80 hover:opacity-100" aria-label="Import 3D Model">
+      <i data-lucide="upload" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-credits" title="Dataset & Credits (Z-Anatomy)" class="glass glass-btn w-9 h-9 rounded-xl flex items-center justify-center opacity-70 hover:opacity-100" aria-label="Credits">
+      <i data-lucide="info" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- Explore Mode Search & Floating Inspector Card -->
+  <div id="explore-search-bar" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-20 w-[84%] max-w-sm">
+    <div class="glass rounded-2xl p-1.5 relative">
+      <div class="flex items-center gap-2 px-2.5">
+        <i data-lucide="search" class="w-4 h-4 opacity-60 shrink-0"></i>
+        <input id="explore-search-input" type="text" placeholder="Search visible structures (e.g. Maxilla, Stapes)..." class="w-full bg-transparent py-1.5 text-xs sm:text-sm outline-none font-medium" />
+      </div>
+      <div id="explore-search-results" class="hidden mt-1.5 max-h-60 thin-scroll border-t border-white/10 pt-1 space-y-0.5"></div>
+    </div>
+  </div>
+
+  <!-- Floating Peel/Hide & Isolation Status Bar -->
+  <div id="hidden-bar" class="hidden fixed top-32 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 glass rounded-full px-3.5 py-1.5 text-xs font-semibold">
+    <span id="hidden-bar-label" class="text-cyan-300"></span>
+    <button id="btn-undo-hide" type="button" class="hidden px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/15 transition-colors">Undo</button>
+    <button id="btn-show-all-hidden" type="button" class="px-2.5 py-0.5 rounded-full bg-orange-500 hover:bg-orange-400 text-white font-bold transition-colors">Show All</button>
+  </div>
+
+  <div id="explore-card" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-md glass rounded-3xl p-5 transition-all">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="explore-system" class="text-[11px] font-bold uppercase tracking-wider text-orange-400">Anatomy Atlas</span>
+          <span id="explore-side" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 uppercase">Left</span>
+        </div>
+        <h2 id="explore-name" class="text-lg sm:text-xl font-extrabold mt-0.5 leading-snug">Click any 3D structure</h2>
+        <p id="explore-latin" class="text-xs italic opacity-65 mt-0.5">Tap any part on the body or open the Parts List</p>
+        <p id="explore-subparts" class="hidden text-[11px] text-cyan-300/80 mt-1"></p>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5 shrink-0">
+        <button id="explore-start-quiz" class="px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-xs transition-colors">
+          Quiz Me
+        </button>
+        <button id="explore-open-parts" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 font-bold text-xs transition-colors">
+          Sub-Parts
+        </button>
+        <button id="explore-hide-btn" title="Hide / peel this layer to see underneath (H)" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/25 hover:text-rose-300 font-bold text-xs transition-colors flex items-center justify-center gap-1">
+          <i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Hide</span>
+        </button>
+        <button id="explore-isolate-btn" title="Isolate only this structure in 3D" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-blue-500/25 hover:text-blue-300 font-bold text-xs transition-colors flex items-center justify-center gap-1">
+          <i data-lucide="focus" class="w-3.5 h-3.5"></i><span>Isolate</span>
+        </button>
+      </div>
+    </div>
+    <p id="explore-note" class="text-xs sm:text-sm opacity-85 mt-3 leading-relaxed max-h-36 thin-scroll pr-1">Left-drag left/right to rotate and up/down to slide along the body; right-drag to tilt angle, scroll wheel to zoom, and click any structure to highlight it.</p>
+  </div>
+
+  <!-- Bottom Typing Gameplay HUD (Play, Daily & Review Modes) -->
+  <main id="play-hud" class="fixed bottom-4 sm:bottom-6 inset-x-0 z-20 px-3 sm:px-4 pointer-events-none">
+    <div class="max-w-xl mx-auto flex flex-col items-center gap-2.5">
+      <div id="feedback-slot" class="h-7 flex items-center justify-center"></div>
+
+      <!-- Hint / Clue Pill -->
+      <div id="hint-box" class="hidden pointer-events-auto glass rounded-2xl px-4 py-2.5 text-center max-w-lg transition-all">
+        <p id="hint-mask" class="font-mono text-sm sm:text-base font-bold tracking-widest text-orange-400"></p>
+        <p id="hint-latin" class="text-[11px] italic opacity-70 mt-0.5 hidden"></p>
+        <p id="hint-clue" class="text-xs opacity-85 mt-1 leading-relaxed hidden"></p>
+      </div>
+
+      <!-- Main Typing Input Card -->
+      <div id="input-card" class="pointer-events-auto w-full glass rounded-3xl p-2 sm:p-2.5 transition-all">
+        <form id="answer-form" class="flex items-center gap-2" autocomplete="off">
+          <div class="relative flex-1">
+            <input
+              id="answer-input"
+              type="text"
+              placeholder="Type the highlighted structure..."
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="off"
+              spellcheck="false"
+              class="w-full rounded-2xl px-4 py-3 sm:py-3.5 text-base sm:text-lg font-semibold outline-none transition-all border border-transparent focus:border-orange-400/60"
+              style="background: var(--input-bg); color: var(--text-primary);"
+            />
+          </div>
+          <button
+            id="btn-submit-answer"
+            type="submit"
+            class="px-4 sm:px-5 py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white font-bold text-sm sm:text-base shadow-lg shadow-orange-500/20 active:scale-95 transition-all shrink-0"
+          >
+            Check
+          </button>
+        </form>
+
+        <!-- Secondary Action Row -->
+        <div class="flex items-center justify-between px-2 pt-2 pb-0.5 text-xs opacity-80">
+          <div class="flex items-center gap-2">
+            <button id="btn-hint" type="button" class="hover:text-orange-400 font-medium flex items-center gap-1 transition-colors">
+              <i data-lucide="lightbulb" class="w-3.5 h-3.5"></i>
+              <span>Hint <kbd class="hidden sm:inline px-1 py-0.5 text-[10px] rounded bg-white/10 ml-0.5">Tab</kbd></span>
+            </button>
+            <span class="opacity-30">•</span>
+            <button id="btn-skip" type="button" class="hover:text-rose-400 font-medium flex items-center gap-1 transition-colors">
+              <i data-lucide="skip-forward" class="w-3.5 h-3.5"></i>
+              <span>Reveal <kbd class="hidden sm:inline px-1 py-0.5 text-[10px] rounded bg-white/10 ml-0.5">Esc</kbd></span>
+            </button>
+          </div>
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="prompt-side" class="hidden text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 uppercase">Left</span>
+            <span id="prompt-region" class="font-semibold text-orange-400/95 truncate">Skeletal System</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-[11px] opacity-45 hidden sm:block">Drag to orbit • Scroll to zoom • Space to re-center • Tab for hint</p>
+    </div>
+  </main>
+
+  <!-- AnatoMax-Style Scrollable Detailed Sub-Parts Slide-Over Drawer -->
+  <aside id="parts-drawer" class="hidden fixed inset-y-4 right-4 z-30 w-[90vw] max-w-sm glass rounded-3xl flex flex-col overflow-hidden">
+    <div class="p-4 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+      <div class="min-w-0">
+        <h3 id="parts-drawer-title" class="text-base font-extrabold truncate">Skull & Head</h3>
+        <p id="parts-drawer-sub" class="text-[11px] opacity-65 truncate">Click a group to focus in 3D &amp; expand its sub-parts</p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-drawer-quiz-all" type="button" class="px-2.5 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-white text-xs font-bold transition-colors">
+          Quiz Region
+        </button>
+        <button id="close-parts-drawer" class="glass-btn w-8 h-8 rounded-xl flex items-center justify-center" aria-label="Close Parts List">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+    <div class="px-4 py-2.5 border-b border-white/10 shrink-0">
+      <div class="flex items-center gap-2 rounded-xl px-3 py-1.5 border border-white/10" style="background: var(--input-bg);">
+        <i data-lucide="search" class="w-3.5 h-3.5 opacity-60"></i>
+        <input id="parts-drawer-search" type="text" placeholder="Filter sub-parts (e.g. malleus, ethmoid, sinus)..." class="w-full bg-transparent text-xs outline-none" />
+      </div>
+    </div>
+    <div id="parts-drawer-body" class="p-4 space-y-5 flex-1 thin-scroll"></div>
+  </aside>
+
+  <!-- Systems & AnatoMax Body Regions Modal -->
+  <div id="topics-modal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-3 sm:p-4">
+    <div class="glass rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="p-5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h2 class="text-xl font-extrabold flex items-center gap-2 flex-wrap">
+            <span>Systems & Body Regions</span>
+            <span id="total-atlas-count" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30">2,827 parts</span>
+          </h2>
+          <p class="text-xs opacity-70 mt-0.5">Pick any system, then choose a focused body region (Skull, Ribs, Spine, Hand...) to isolate it in 3D.</p>
+        </div>
+        <button id="close-topics" class="glass-btn w-9 h-9 rounded-xl flex items-center justify-center shrink-0" aria-label="Close Regions">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- System Tabs Row -->
+      <div id="system-tabs" class="px-5 pt-3 pb-2 flex items-center gap-1.5 overflow-x-auto thin-scroll border-b border-white/10 shrink-0"></div>
+
+      <!-- Optional Keyword Filter -->
+      <div class="px-5 pt-3 pb-1 flex flex-wrap items-center gap-2 shrink-0">
+        <div class="flex-1 min-w-[180px] flex items-center gap-2 rounded-xl px-3 py-2 border border-white/10" style="background: var(--input-bg);">
+          <i data-lucide="filter" class="w-4 h-4 opacity-60"></i>
+          <input id="deck-filter-input" type="text" placeholder="Or filter by keyword (e.g. ossicle, cranial, rib, carpal)..." class="w-full bg-transparent text-xs sm:text-sm outline-none" />
+        </div>
+        <button id="btn-apply-filter" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-colors">
+          Apply Keyword
+        </button>
+      </div>
+
+      <!-- Scrollable Body Regions Grid for Selected System -->
+      <div id="topics-grid" class="p-5 pt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 thin-scroll"></div>
+
+      <div class="p-4 border-t border-white/10 flex items-center justify-between text-xs opacity-75 shrink-0">
+        <span>100% Offline · Z-Anatomy + BodyParts3D</span>
+        <button id="btn-reset-progress" class="text-rose-400 hover:underline font-semibold">Reset Mastery</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Import Custom 3D Model (.glb / .gltf) Modal -->
+  <div id="import-modal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass rounded-3xl w-full max-w-lg overflow-hidden">
+      <div class="p-5 sm:p-6 border-b border-white/10 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-extrabold flex items-center gap-2">
+            <i data-lucide="box" class="w-5 h-5 text-cyan-400"></i>
+            Load a Local 3D Model (.glb / .gltf)
+          </h2>
+          <p class="text-xs opacity-70 mt-0.5">Drop any local 3D anatomy file to quiz yourself offline.</p>
+        </div>
+        <button id="close-import" class="glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Close Import">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 sm:p-6 space-y-4">
+        <label id="drop-zone" class="block border-2 border-dashed border-cyan-500/35 hover:border-cyan-400 rounded-2xl p-7 text-center cursor-pointer transition-colors bg-cyan-500/5">
+          <input id="glb-file-input" type="file" accept=".glb,.gltf" class="hidden" />
+          <i data-lucide="upload-cloud" class="w-9 h-9 text-cyan-400 mx-auto mb-2"></i>
+          <p class="font-bold text-sm">Click to pick a .glb or .gltf file</p>
+          <p class="text-xs opacity-65 mt-1">Or drag and drop it right here — runs 100% locally</p>
+        </label>
+        <div id="import-status" class="hidden text-xs rounded-xl px-3.5 py-2.5 bg-cyan-500/10 border border-cyan-500/20 text-cyan-300"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Layer 3D Atlas Floating Drawer -->
+  <aside id="layers-drawer" class="hidden fixed top-20 right-16 z-30 w-72 max-w-[82vw] glass rounded-3xl p-4 space-y-3 transition-all">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-extrabold flex items-center gap-1.5">
+          <i data-lucide="layers-3" class="w-4 h-4 text-cyan-400"></i>
+          Multi-Layer 3D View
+        </h3>
+        <p class="text-[11px] opacity-65">Stack or ghost multiple systems together</p>
+      </div>
+      <button id="close-layers" class="glass-btn w-7 h-7 rounded-lg flex items-center justify-center" aria-label="Close Layers">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+    <div id="layers-list" class="space-y-1.5 max-h-64 thin-scroll pr-1"></div>
+    <div class="pt-2 border-t border-white/10 space-y-2 text-xs">
+      <label class="flex items-center gap-2 cursor-pointer select-none">
+        <input id="toggle-quiz-all-layers" type="checkbox" class="accent-cyan-400 w-3.5 h-3.5 rounded" />
+        <span class="opacity-85 font-medium">Quiz all visible layers</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer select-none">
+        <input id="toggle-show-fascia" type="checkbox" class="accent-cyan-400 w-3.5 h-3.5 rounded" />
+        <span class="opacity-85 font-medium">Show outer muscle fascia</span>
+      </label>
+    </div>
+  </aside>
+
+  <!-- Missed Parts & Spaced Repetition Review Modal -->
+  <div id="missed-modal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass rounded-3xl w-full max-w-lg max-h-[84vh] flex flex-col overflow-hidden">
+      <div class="p-5 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+        <div>
+          <h2 class="text-lg font-extrabold flex items-center gap-2">
+            <i data-lucide="repeat" class="w-5 h-5 text-rose-400"></i>
+            Missed Parts & SRS Queue
+          </h2>
+          <p class="text-xs opacity-70 mt-0.5">Structures you missed or that are due for spaced-repetition review.</p>
+        </div>
+        <button id="close-missed" class="glass-btn w-9 h-9 rounded-xl flex items-center justify-center" aria-label="Close Missed List">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="missed-list-body" class="p-4 space-y-2 thin-scroll flex-1"></div>
+      <div class="p-4 border-t border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <button id="btn-clear-missed" type="button" class="text-xs text-rose-400 hover:underline font-semibold">Clear Missed Flags</button>
+        <button id="btn-start-missed-quiz" type="button" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs transition-colors">
+          Start Review Session
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Credits & License Modal -->
+  <div id="credits-modal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass rounded-3xl w-full max-w-md p-6 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-extrabold">Credits & Data License</h2>
+        <button id="close-credits" class="glass-btn w-8 h-8 rounded-xl flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs opacity-85 leading-relaxed">
+        <strong>Full-Body 3D Atlas:</strong> Uses the open-source <strong>Z-Anatomy</strong> 3D human anatomy dataset across 7 systems, derived from <strong>BodyParts3D</strong> (Database Center for Life Science, CC BY-SA 2.1 Japan) and <strong>Z-Anatomy</strong> (Gauthier Kervyn, Lluís Vinent Juanico & contributors, CC BY-SA 4.0), packaged as Draco-compressed GLBs by <strong>nqwrc/3d-anatomy</strong> (CC BY-NC-SA 4.0).
+      </p>
+      <p class="text-xs opacity-85 leading-relaxed">
+        <strong>High-Detail Organs:</strong> Standalone 3D reference organs from the <strong>NIH HuBMAP Human Reference Atlas (HRA) 3D Reference Object Library</strong> (Kristen Browne, Heidi Schlehlein, Bruce W. Herr II, Ellen Quardokus, Andreas Bueckle, Katy Börner — <a href="https://humanatlas.io/3d-reference-library" target="_blank" rel="noopener" class="underline text-cyan-400">humanatlas.io/3d-reference-library</a>, licensed under <strong>CC BY 4.0</strong>).
+      </p>
+      <p class="text-xs opacity-75 leading-relaxed">
+        <strong>Anatomical Definitions:</strong> Sourced from <strong>Wikipedia</strong> (CC BY-SA).
+      </p>
+      <p class="text-[11px] opacity-60">For free, non-commercial educational anatomy study only — not intended for medical diagnosis.</p>
+    </div>
+  </div>
+
+  <!-- Daily / Round Complete Modal -->
+  <div id="summary-modal" class="hidden fixed inset-0 z-40 modal-backdrop flex items-center justify-center p-4">
+    <div class="glass rounded-3xl w-full max-w-md p-6 text-center space-y-4">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/25">
+        <i data-lucide="trophy" class="w-7 h-7 text-slate-950"></i>
+      </div>
+      <div>
+        <h2 id="summary-title" class="text-2xl font-extrabold">Daily Challenge Complete!</h2>
+        <p id="summary-subtitle" class="text-sm opacity-75 mt-1">You finished today's 10-structure anatomy run.</p>
+      </div>
+      <div class="grid grid-cols-3 gap-2.5 pt-1">
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+          <div id="sum-score" class="text-xl font-extrabold text-emerald-400 tabular-nums">10/10</div>
+          <div class="text-[11px] opacity-65 mt-0.5">Score</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+          <div id="sum-accuracy" class="text-xl font-extrabold text-cyan-400 tabular-nums">100%</div>
+          <div class="text-[11px] opacity-65 mt-0.5">Accuracy</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-3">
+          <div id="sum-time" class="text-xl font-extrabold text-amber-400 tabular-nums">01:14</div>
+          <div class="text-[11px] opacity-65 mt-0.5">Time</div>
+        </div>
+      </div>
+      <div id="sum-grid" class="text-xl tracking-widest py-1">🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩</div>
+      <div class="flex gap-2.5 pt-2">
+        <button id="btn-copy-score" class="flex-1 py-3 rounded-2xl bg-white/10 hover:bg-white/15 font-bold text-sm transition-colors flex items-center justify-center gap-1.5">
+          <i data-lucide="share-2" class="w-4 h-4"></i> Copy Score
+        </button>
+        <button id="btn-summary-continue" class="flex-1 py-3 rounded-2xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-sm transition-colors">
+          Keep Practicing
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. 100% OFFLINE LOCAL Z-ANATOMY + ANATOMAX BODY REGIONS & SUB-PARTS
+  // =========================================================================
+  const ATLAS_BASES = ['./'];
+
+  const SYSTEM_STYLES = {
+    skeletal:       { icon: 'bone',     accent: '#e2e8f0', desc: 'Skull, spine, ribs, pelvis, and limb bones.' },
+    muscular:       { icon: 'dumbbell', accent: '#fb7185', desc: 'Skeletal muscles, tendons, and fascial groups.' },
+    cardiovascular: { icon: 'heart',    accent: '#f43f5e', desc: 'Heart, coronary vessels, arteries, and veins.' },
+    lymphatic:      { icon: 'shield',   accent: '#4ade80', desc: 'Lymph nodes, thymus, spleen, and vessels.' },
+    nervous:        { icon: 'brain',    accent: '#fbbf24', desc: 'Brain, cranial nerves, spinal cord, and plexuses.' },
+    visceral:       { icon: 'activity', accent: '#34d399', desc: 'Lungs, digestive organs, kidneys, and glands.' },
+    joints:         { icon: 'link-2',   accent: '#38bdf8', desc: 'Ligaments, capsules, menisci, and cartilages.' }
+  };
+
+  // AnatoMax-style Body Regions per System (used to isolate 3D regions & group sub-parts)
+  const SYSTEM_REGIONS = {
+    skeletal: [
+      { id: 'all',      label: 'Full Skeleton',    icon: 'user',     desc: 'All bones of the human body' },
+      { id: 'skull',    label: 'Skull & Head',     icon: 'smile',    desc: 'Cranium, facial bones, ear ossicles, hyoid & sinuses' },
+      { id: 'spine',    label: 'Spine & Vertebrae',icon: 'align-center', desc: 'Cervical, thoracic, lumbar vertebrae, sacrum & coccyx' },
+      { id: 'thorax',   label: 'Thorax & Ribs',    icon: 'shield',   desc: 'Sternum, ribs 1–12 & costal cartilages' },
+      { id: 'arm',      label: 'Shoulder & Arm',   icon: 'move-up-right', desc: 'Clavicle, scapula, humerus, radius & ulna' },
+      { id: 'hand',     label: 'Hand & Wrist',     icon: 'hand',     desc: 'Carpals, metacarpals & phalanges' },
+      { id: 'pelvis',   label: 'Pelvis & Hip',     icon: 'circle-dot', desc: 'Hip bones, ilium, ischium, pubis & pelvic ring' },
+      { id: 'leg',      label: 'Leg & Knee',       icon: 'footprints', desc: 'Femur, patella, tibia & fibula' },
+      { id: 'foot',     label: 'Foot & Ankle',     icon: 'footprints', desc: 'Tarsals, metatarsals & foot phalanges' }
+    ],
+    muscular: [
+      { id: 'all',      label: 'Full Muscular',    icon: 'dumbbell', desc: 'All skeletal muscles of the body' },
+      { id: 'head_neck',label: 'Head & Neck',      icon: 'smile',    desc: 'Facial expression, mastication & cervical muscles' },
+      { id: 'thorax_ab',label: 'Chest & Abdomen',  icon: 'shield',   desc: 'Pectoral, intercostal, diaphragm & abdominal wall' },
+      { id: 'back',     label: 'Back & Spine',     icon: 'align-center', desc: 'Trapezius, latissimus, erector spinae & deep back' },
+      { id: 'arm',      label: 'Shoulder & Arm',   icon: 'move-up-right', desc: 'Rotator cuff, deltoid, biceps & triceps' },
+      { id: 'forearm',  label: 'Forearm & Hand',   icon: 'hand',     desc: 'Flexors, extensors & intrinsic hand muscles' },
+      { id: 'thigh',    label: 'Hip & Thigh',      icon: 'circle-dot', desc: 'Gluteals, quadriceps, hamstrings & adductors' },
+      { id: 'leg_foot', label: 'Leg & Foot',       icon: 'footprints', desc: 'Calves, tibialis, fibularis & intrinsic foot' }
+    ],
+    cardiovascular: [
+      { id: 'all',      label: 'Full Cardiovascular', icon: 'heart', desc: 'Complete heart, arterial & venous trees' },
+      { id: 'heart',    label: 'Heart Only',       icon: 'heart-pulse', desc: 'Isolated heart: chambers, valves, papillary muscles & coronary vessels' },
+      { id: 'head_neck',label: 'Head & Neck',      icon: 'smile',    desc: 'Carotid, cerebral, facial & jugular vessels' },
+      { id: 'thorax',   label: 'Thorax & Lungs',   icon: 'shield',   desc: 'Aortic arch, pulmonary & thoracic vessels' },
+      { id: 'abdomen',  label: 'Abdomen & Pelvis', icon: 'circle-dot', desc: 'Abdominal aorta, IVC, renal, celiac & iliac' },
+      { id: 'upper',    label: 'Upper Limb',       icon: 'hand',     desc: 'Subclavian, brachial, radial, ulnar & hand' },
+      { id: 'lower',    label: 'Lower Limb',       icon: 'footprints', desc: 'Femoral, popliteal, tibial & foot vessels' }
+    ],
+    nervous: [
+      { id: 'all',      label: 'Full Nervous',     icon: 'brain',    desc: 'Brain, cranial nerves, spinal cord & peripheral' },
+      { id: 'brain',    label: 'Brain Only',       icon: 'brain',    desc: 'Isolated brain: gyri, sulci, cerebellum, brainstem & ventricles' },
+      { id: 'cranial',  label: 'Cranial Nerves',   icon: 'sparkles', desc: 'Cranial nerves I–XII, ganglia & head branches' },
+      { id: 'spine',    label: 'Spinal & Trunk',   icon: 'align-center', desc: 'Spinal cord, plexuses, intercostal & autonomic' },
+      { id: 'upper',    label: 'Upper Limb Nerves',icon: 'hand',     desc: 'Brachial plexus, median, ulnar & radial nerves' },
+      { id: 'lower',    label: 'Lower Limb Nerves',icon: 'footprints', desc: 'Sciatic, femoral, tibial, fibular & plantar' }
+    ],
+    visceral: [
+      { id: 'all',      label: 'All Internal Organs', icon: 'activity', desc: 'Complete visceral organ systems' },
+      { id: 'resp',     label: 'Lungs & Airways',  icon: 'wind',     desc: 'Isolated lungs, lobes, bronchi, trachea & larynx' },
+      { id: 'liver',    label: 'Liver & Biliary',  icon: 'layers',   desc: 'Isolated liver, hepatic lobes, gallbladder & bile ducts' },
+      { id: 'digest',   label: 'Stomach & GI Tract', icon: 'layers', desc: 'Esophagus, stomach, pancreas, intestines & peritoneum' },
+      { id: 'uro',      label: 'Kidneys & Urinary',icon: 'droplet',  desc: 'Kidneys, ureters, bladder, adrenal & reproductive' },
+      { id: 'head_end', label: 'Head & Endocrine', icon: 'sparkles', desc: 'Salivary, thyroid, pituitary, eyes & glands' }
+    ],
+    joints: [
+      { id: 'all',      label: 'All Joints & Ligaments', icon: 'link-2', desc: 'All articular capsules, ligaments & cartilages' },
+      { id: 'head_sp',  label: 'Head & Spine',     icon: 'align-center', desc: 'TMJ, vertebral discs & spinal ligaments' },
+      { id: 'thorax_sh',label: 'Thorax & Shoulder',icon: 'shield',   desc: 'Sternoclavicular, AC, glenohumeral & ribs' },
+      { id: 'elbow_hd', label: 'Elbow, Wrist & Hand', icon: 'hand',  desc: 'Elbow, radioulnar, carpal & finger ligaments' },
+      { id: 'pelvis_hp',label: 'Pelvis & Hip',     icon: 'circle-dot', desc: 'Sacroiliac, hip capsule & acetabular labrum' },
+      { id: 'knee_ft',  label: 'Knee, Ankle & Foot', icon: 'footprints', desc: 'ACL/PCL, menisci, ankle & plantar ligaments' }
+    ],
+    lymphatic: [
+      { id: 'all',      label: 'Full Lymphatic',   icon: 'shield',   desc: 'All lymph nodes, vessels & lymphoid organs' },
+      { id: 'head_neck',label: 'Head & Neck',      icon: 'smile',    desc: 'Cervical, jugular, submandibular & parotid' },
+      { id: 'thorax',   label: 'Thorax & Axillary',icon: 'shield',   desc: 'Thymus, mediastinal, bronchial & axillary' },
+      { id: 'abdomen',  label: 'Abdomen & Pelvis', icon: 'circle-dot', desc: 'Spleen, celiac, mesenteric, iliac & aortic' },
+      { id: 'limbs',    label: 'Inguinal & Limbs', icon: 'footprints', desc: 'Inguinal, popliteal, cubital & limb nodes' }
+    ]
+  };
+
+  function getSystemVisual(id, name) {
+    const k = (id || name || '').toLowerCase();
+    for (const [key, val] of Object.entries(SYSTEM_STYLES)) {
+      if (k.includes(key)) return val;
+    }
+    return { icon: 'layers', accent: '#22d3ee', desc: 'Interactive 3D anatomical structures.' };
+  }
+
+  function classifyRegionAndSubgroup(sysId, name, worldY, worldAbsX) {
+    const n = (name || '').toLowerCase();
+
+    if (sysId === 'skeletal') {
+      if (/(malleus|incus|stapes)/.test(n)) return { region: 'skull', subgroup: 'Ear Ossicles' };
+      if (/(frontal|parietal|occipital|temporal|sphenoid|ethmoid|calvaria|crani)/.test(n) && !/temporal muscle/.test(n)) {
+        return { region: 'skull', subgroup: 'Cranial Bones' };
+      }
+      if (/(incisor|canine|premolar|molar|tooth|teeth|alar cartilage|nasal cartilage|septal cartilage|vomeronasal|articular cartilage)/.test(n)) {
+        return { region: 'skull', subgroup: 'Teeth & Nasal Cartilage' };
+      }
+      if (/(maxilla|mandible|zygomatic|nasal|vomer|lacrimal|palatine|concha|turbinate|septum)/.test(n)) {
+        return { region: 'skull', subgroup: 'Facial Bones & Jaw' };
+      }
+      if (/(hyoid|thyroid cartilage|cricoid|arytenoid|corniculate|cuneiform cartilage|epiglott|tracheal|sinus|cells of ethmoid|styloid|mastoid|sella)/.test(n)) {
+        return { region: 'skull', subgroup: 'Hyoid, Sinuses & Laryngeal' };
+      }
+      if (/(atlas|axis|cervical vertebra|\bc[1-7]\b)/.test(n)) return { region: 'spine', subgroup: 'Cervical Vertebrae (C1–C7)' };
+      if (/(thoracic vertebra|\bt([1-9]|1[0-2])\b)/.test(n)) return { region: 'spine', subgroup: 'Thoracic Vertebrae (T1–T12)' };
+      if (/(lumbar vertebra|\bl[1-5]\b)/.test(n)) return { region: 'spine', subgroup: 'Lumbar Vertebrae (L1–L5)' };
+      if (/(sacrum|sacral|coccyx|coccygeal|vertebra)/.test(n)) return { region: 'spine', subgroup: 'Sacrum & Coccyx' };
+      if (/(sternum|manubrium|xiphoid)/.test(n)) return { region: 'thorax', subgroup: 'Sternum' };
+      if (/(costal cartilage)/.test(n)) return { region: 'thorax', subgroup: 'Costal Cartilages' };
+      if (/(rib\b|ribs\b|first rib|second rib|third rib|fourth rib|fifth rib|sixth rib|seventh rib|eighth rib|ninth rib|tenth rib|eleventh rib|twelfth rib)/.test(n)) {
+        return { region: 'thorax', subgroup: 'Ribs (1–12)' };
+      }
+      if (/(scaphoid|lunate|triquetr|pisiform|trapezium|trapezoid|capitate|hamate|carpal)/.test(n)) return { region: 'hand', subgroup: 'Carpal Bones' };
+      if (/(metacarpal)/.test(n)) return { region: 'hand', subgroup: 'Metacarpals' };
+      if (/(phalanx.*hand|hand.*phalanx|thumb|pollicis|index finger|middle finger|ring finger|little finger|sesamoid.*hand)/.test(n)) {
+        return { region: 'hand', subgroup: 'Hand Phalanges' };
+      }
+      if (/(calcaneus|talus|navicular|cuboid|cuneiform|tarsal)/.test(n)) return { region: 'foot', subgroup: 'Tarsal Bones' };
+      if (/(metatarsal)/.test(n)) return { region: 'foot', subgroup: 'Metatarsals' };
+      if (/(phalanx.*foot|foot.*phalanx|hallucis|toe|sesamoid.*foot)/.test(n)) return { region: 'foot', subgroup: 'Foot Phalanges' };
+      if (/(clavicle|scapula|acromion|coracoid)/.test(n)) return { region: 'arm', subgroup: 'Shoulder Girdle' };
+      if (/(humerus|radius|ulna)/.test(n)) return { region: 'arm', subgroup: 'Arm & Forearm' };
+      if (/(hip bone|ilium|ischium|pubis|pelvi|acetabul|innominate|coxal)/.test(n)) return { region: 'pelvis', subgroup: 'Pelvic Bones' };
+      if (/(femur|patella)/.test(n)) return { region: 'leg', subgroup: 'Thigh & Knee' };
+      if (/(tibia|fibula)/.test(n)) return { region: 'leg', subgroup: 'Lower Leg' };
+      // Spatial fallback (real-world meters)
+      if (worldY > 1.44) return { region: 'skull', subgroup: 'Other Skull & Head' };
+      if (worldY > 1.05 && worldAbsX > 0.22) return { region: 'arm', subgroup: 'Upper Limb' };
+      if (worldY <= 1.05 && worldY > 0.72 && worldAbsX > 0.25) return { region: 'hand', subgroup: 'Hand & Wrist' };
+      if (worldY > 1.08) return { region: 'thorax', subgroup: 'Thorax & Upper Spine' };
+      if (worldY > 0.80) return { region: 'pelvis', subgroup: 'Pelvis & Lower Spine' };
+      if (worldY > 0.14) return { region: 'leg', subgroup: 'Lower Limb' };
+      return { region: 'foot', subgroup: 'Foot & Ankle' };
+    }
+
+    if (sysId === 'muscular') {
+      if (/(bursa|sheath|retinaculum)/.test(n)) {
+        if (worldY > 1.0 && worldAbsX > 0.2) return { region: 'arm', subgroup: 'Bursae & Sheaths' };
+        if (worldY < 0.85) return { region: 'thigh', subgroup: 'Bursae & Sheaths' };
+      }
+      if (/(frontalis|occipito|orbicularis|zygomaticus|buccinator|masseter|temporalis|pterygoid|platysma|sternocleido|scalene|mylohyoid|digastric|omohyoid|sternohyoid|thyrohyoid|longus colli|longus capitis|genioglossus|hyoglossus|pharyn|laryn|auricul|nasalis|mentalis|risorius|depressor|levator labii|corrugator|procerus|rectus.*eye|oblique.*eye|tongue|palat)/.test(n)) {
+        return { region: 'head_neck', subgroup: /(eye|orbicularis|frontalis|zygomatic|nasalis|mentalis|buccinator|risorius|labii|masseter|temporalis|pterygoid)/.test(n) ? 'Head & Facial Muscles' : 'Neck, Pharynx & Hyoid' };
+      }
+      if (/(pectoralis|intercostal|diaphragm|rectus abdominis|oblique|transversus abdominis|serratus anterior|subclavius|pyramidalis|transversus thoracis|pelvic floor|levator ani|coccygeus|perine|bulbospong|ischiocavern|sphincter)/.test(n)) {
+        return { region: 'thorax_ab', subgroup: /(abdomin|oblique|pyramidalis|perine|pelvic|ani|sphincter)/.test(n) ? 'Abdomen & Pelvis' : 'Chest & Diaphragm' };
+      }
+      if (/(trapezius|latissimus|rhomboid|levator scapulae|splenius|erector spinae|iliocostalis|longissimus|spinalis|semispinalis|multifidus|rotatores|interspinal|intertransvers|serratus posterior|quadratus lumborum)/.test(n)) {
+        return { region: 'back', subgroup: /(trapezius|latissimus|rhomboid|levator scapulae|serratus posterior)/.test(n) ? 'Superficial Back' : 'Deep Back & Spine' };
+      }
+      if (/(deltoid|supraspinatus|infraspinatus|teres|subscapularis|biceps brachii|brachialis|coracobrachialis|triceps|anconeus)/.test(n)) {
+        return { region: 'arm', subgroup: /(deltoid|supraspinatus|infraspinatus|teres|subscapularis)/.test(n) ? 'Shoulder & Rotator Cuff' : 'Upper Arm' };
+      }
+      if (/(brachioradialis|pronator|supinator|flexor carpi|extensor carpi|flexor digitorum|extensor digitorum|palmaris|pollicis|indicis|lumbrical.*hand|interosse.*hand|thenar|hypothenar|hand\b|abductor digiti minimi of hand|opponens)/.test(n) && !/foot|hallucis|toe/.test(n)) {
+        return { region: 'forearm', subgroup: /(pollicis|thenar|hypothenar|hand|lumbrical|interosse|opponens)/.test(n) ? 'Hand & Wrist' : 'Forearm' };
+      }
+      if (/(gluteus|tensor fasciae|piriformis|obturator|gemellus|quadratus femoris|iliopsoas|psoas|iliacus|sartorius|rectus femoris|vastus|quadriceps|biceps femoris|semitendinosus|semimembranosus|adductor|gracilis|pectineus)/.test(n)) {
+        return { region: 'thigh', subgroup: /(gluteus|piriformis|obturator|gemellus|quadratus femoris|iliopsoas|psoas|iliacus|tensor)/.test(n) ? 'Hip & Gluteal' : 'Thigh (Quads, Hams & Adductors)' };
+      }
+      if (/(tibialis|fibularis|peroneus|gastrocnemius|soleus|plantaris|popliteus|hallucis|foot|plantar|toe|calcaneal|extensor digitorum.*foot|flexor digitorum.*foot)/.test(n)) {
+        return { region: 'leg_foot', subgroup: /(foot|hallucis|plantar|toe)/.test(n) ? 'Foot Muscles' : 'Lower Leg & Calf' };
+      }
+      if (worldY > 1.42) return { region: 'head_neck', subgroup: 'Head & Neck' };
+      if (worldY > 1.05 && worldAbsX > 0.20) return { region: 'arm', subgroup: 'Shoulder & Arm' };
+      if (worldY <= 1.05 && worldY > 0.65 && worldAbsX > 0.24) return { region: 'forearm', subgroup: 'Forearm & Hand' };
+      if (worldY > 1.02) return { region: 'thorax_ab', subgroup: 'Trunk & Thorax' };
+      if (worldY > 0.45) return { region: 'thigh', subgroup: 'Hip & Thigh' };
+      return { region: 'leg_foot', subgroup: 'Leg & Foot' };
+    }
+
+    if (sysId === 'cardiovascular') {
+      if (/(heart|atrium|ventricle|coronary|cardiac|pericard|valve|cusp|papillary|septum.*heart|sinus venosus|ascending aorta|pulmonary trunk)/.test(n)) {
+        return { region: 'heart', subgroup: /(coronary|cardiac vein)/.test(n) ? 'Coronary Vessels' : 'Heart Chambers & Valves' };
+      }
+      if (/(carotid|jugular|cerebral|cerebellar|basilar|vertebral|meningeal|facial|lingual|occipital|temporal|maxillary|ophthalmic|angular|thyroid|pharyngeal|sinus\b)/.test(n)) {
+        return { region: 'head_neck', subgroup: /vein|jugular|sinus/.test(n) ? 'Head & Neck Veins' : 'Head & Neck Arteries' };
+      }
+      if (/(pulmonary|thoracic|azygos|hemi-azygos|intercostal|bronchial|internal thoracic|pericardiacophrenic|superior vena cava|brachiocephalic|aortic arch)/.test(n)) {
+        return { region: 'thorax', subgroup: /vein|vena cava|azygos/.test(n) ? 'Thoracic Veins' : 'Thoracic Arteries' };
+      }
+      if (/(abdominal|celiac|hepatic|splenic|gastric|mesenteric|renal|suprarenal|gonadal|testicular|ovarian|iliac|portal|inferior vena cava|lumbar|phrenic|uterine|vesical|rectal|pudendal|gluteal|obturator)/.test(n)) {
+        return { region: 'abdomen', subgroup: /vein|vena cava|portal/.test(n) ? 'Abdominal & Pelvic Veins' : 'Abdominal & Pelvic Arteries' };
+      }
+      if (/(subclavian|axillary|brachial|radial|ulnar|cephalic|basilic|palmar|digital.*hand|metacarpal|cubital|circumflex humeral|thoracoacromial|suprascapular)/.test(n)) {
+        return { region: 'upper', subgroup: /vein|cephalic|basilic/.test(n) ? 'Upper Limb Veins' : 'Upper Limb Arteries' };
+      }
+      if (/(femoral|popliteal|tibial|fibular|peroneal|saphenous|dorsalis pedis|plantar|metatarsal|genicular|profunda femoris|digital.*foot|tarsal)/.test(n)) {
+        return { region: 'lower', subgroup: /vein|saphenous/.test(n) ? 'Lower Limb Veins' : 'Lower Limb Arteries' };
+      }
+      if (worldY > 1.42) return { region: 'head_neck', subgroup: 'Head & Neck Vessels' };
+      if (worldY > 1.05 && worldAbsX > 0.20) return { region: 'upper', subgroup: 'Upper Limb Vessels' };
+      if (worldY <= 1.05 && worldY > 0.65 && worldAbsX > 0.24) return { region: 'upper', subgroup: 'Forearm & Hand Vessels' };
+      if (worldY > 1.12) return { region: 'thorax', subgroup: 'Thoracic Vessels' };
+      if (worldY > 0.78) return { region: 'abdomen', subgroup: 'Abdominal & Pelvic Vessels' };
+      return { region: 'lower', subgroup: 'Lower Limb Vessels' };
+    }
+
+    if (sysId === 'nervous') {
+      if (/(gyrus|lobe|cortex|cerebr|pole\b|insula|precuneus|cuneus|operculum|uncus)/.test(n)) return { region: 'brain', subgroup: 'Cerebral Lobes & Gyri' };
+      if (/(sulcus|fissure)/.test(n)) return { region: 'brain', subgroup: 'Sulci & Fissures' };
+      if (/(cerebell|pons|medulla|midbrain|brainstem|peduncle|colliculus|olive|pyramid|tegmentum)/.test(n)) return { region: 'brain', subgroup: 'Brainstem & Cerebellum' };
+      if (/(ventricle|thalamus|hypothalamus|hippocampus|amygdal|caudate|putamen|pallidus|corpus callosum|fornix|septum|pituitary|pineal|nucleus|capsule|tract|commissure|choroid|striatum|brain)/.test(n)) {
+        return { region: 'brain', subgroup: 'Ventricles & Deep Nuclei' };
+      }
+      if (/(olfactory|optic|oculomotor|trochlear|trigeminal|abducens|facial nerve|vestibulocochlear|glossopharyngeal|vagus|accessory nerve|hypoglossal|ophthalmic|maxillary|mandibular|lingual|alveolar|auriculotemporal|ciliary|pterygopalatine|otic|submandibular|chorda tympani|laryngeal|pharyngeal|cranial|lacrimal|retina|sclera|cornea|lens|cochlea|vestibul)/.test(n)) {
+        return { region: 'cranial', subgroup: /nerve|\((i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\)/i.test(n) ? 'Cranial Nerves (I–XII)' : 'Ganglia, Sense & Branches' };
+      }
+      if (/(brachial plexus|median|ulnar|radial|musculocutaneous|axillary|suprascapular|thoracodorsal|long thoracic|antebrachial|palmar|digital.*hand|interosseous.*arm|subscapular)/.test(n)) {
+        return { region: 'upper', subgroup: 'Upper Limb Nerves' };
+      }
+      if (/(sciatic|femoral|obturator|tibial|fibular|peroneal|sural|saphenous|plantar|gluteal|pudendal|ilioinguinal|iliohypogastric|genitofemoral|lateral femoral|posterior femoral|digital.*foot|cutane.*thigh|cutane.*leg)/.test(n)) {
+        return { region: 'lower', subgroup: 'Lower Limb Nerves' };
+      }
+      if (/(spinal|sympathetic|splanchnic|intercostal|phrenic|cervical|thoracic|lumbar|sacral|coccygeal|plexus|ganglion|ramus|root|cauda equina|dura|arachnoid|pia)/.test(n)) {
+        return { region: 'spine', subgroup: 'Spinal Cord, Roots & Trunk' };
+      }
+      if (worldY > 1.48) return { region: 'brain', subgroup: 'Brain & Head' };
+      if (worldY > 1.0 && worldAbsX > 0.20) return { region: 'upper', subgroup: 'Upper Limb Nerves' };
+      if (worldY > 0.80) return { region: 'spine', subgroup: 'Spinal & Trunk Nerves' };
+      return { region: 'lower', subgroup: 'Lower Limb Nerves' };
+    }
+
+    if (sysId === 'visceral') {
+      if (/(lung|bronch|trachea|pleura|larynx|pharynx|nasal|epiglott)/.test(n)) return { region: 'resp', subgroup: /bronch/.test(n) ? 'Bronchial Tree' : 'Lungs & Airways' };
+      if (/(liver|hepatic|gallbladder|bile|cystic duct)/.test(n)) return { region: 'liver', subgroup: 'Liver & Biliary' };
+      if (/(pancrea|stomach|gastric|esophag|duoden|jejun|ileum|colon|cecum|appendix|rectum|omentum|mesocolon|mesentery|intestin|anal|peritone|spleen)/.test(n)) {
+        return { region: 'digest', subgroup: /(pancrea|stomach|gastric|esophag|spleen)/.test(n) ? 'Upper GI & Pancreas' : 'Intestines & Peritoneum' };
+      }
+      if (/(kidney|renal|ureter|bladder|urethra|prostate|testis|epididymis|ductus deferens|seminal|penis|corpus cavernosum|corpus spongiosum|ovary|uterus|vagina|suprarenal|adrenal)/.test(n)) {
+        return { region: 'uro', subgroup: /(kidney|renal|ureter|bladder|urethra)/.test(n) ? 'Urinary System' : 'Reproductive & Adrenal' };
+      }
+      return { region: 'head_end', subgroup: 'Glands, Head & Endocrine' };
+    }
+
+    if (sysId === 'joints') {
+      if (/(atlanto|alare|transverse ligament|longitudinal|flavum|interspinous|supraspinous|nuchal|intervertebral|disc|temporomandibular|sphenomandibular|stylomandibular|cricothyroid|thyrohyoid|vertebra|costovertebral|costotransverse)/.test(n)) {
+        return { region: 'head_sp', subgroup: /disc|intervertebral/.test(n) ? 'Intervertebral Discs' : 'Head & Spine Ligaments' };
+      }
+      if (/(sternoclavicular|acromioclavicular|coracoclavicular|coracoacromial|glenohumeral|coracohumeral|glenoid|sternocostal|interchondral|costoxiphoid|shoulder|clavic|scapula)/.test(n)) {
+        return { region: 'thorax_sh', subgroup: 'Thorax & Shoulder Joints' };
+      }
+      if (/(annular ligament of radius|ulnar collateral|radial collateral|interosseous membrane of forearm|carpal|radiocarpal|metacarp|interphalangeal.*hand|palmar|elbow|wrist|hand)/.test(n) && !/foot|tars|ankle|knee/.test(n)) {
+        return { region: 'elbow_hd', subgroup: 'Elbow, Wrist & Hand' };
+      }
+      if (/(sacro-iliac|sacroiliac|sacrotuberous|sacrospinous|iliolumbar|iliofemoral|pubofemoral|ischiofemoral|acetabular|pubic|inguinal|hip|obturator membrane)/.test(n)) {
+        return { region: 'pelvis_hp', subgroup: 'Pelvis & Hip Joints' };
+      }
+      if (/(cruciate|menisc|patellar|popliteal|tibial collateral|fibular collateral|tibiofibular|interosseous membrane of leg|talofibular|calcaneofibular|deltoid ligament|plantar|tars|metatars|knee|ankle|foot)/.test(n)) {
+        return { region: 'knee_ft', subgroup: /(cruciate|menisc|patellar|knee|popliteal)/.test(n) ? 'Knee & Menisci' : 'Ankle & Foot' };
+      }
+      if (worldY > 1.38) return { region: 'head_sp', subgroup: 'Head & Spine' };
+      if (worldY > 1.05 && worldAbsX > 0.22) return { region: 'thorax_sh', subgroup: 'Shoulder & Arm' };
+      if (worldY <= 1.05 && worldY > 0.65 && worldAbsX > 0.24) return { region: 'elbow_hd', subgroup: 'Forearm & Hand' };
+      if (worldY > 1.08) return { region: 'thorax_sh', subgroup: 'Thorax & Spine' };
+      if (worldY > 0.78) return { region: 'pelvis_hp', subgroup: 'Pelvis & Hip' };
+      return { region: 'knee_ft', subgroup: 'Knee, Ankle & Foot' };
+    }
+
+    if (sysId === 'lymphatic') {
+      if (/(jugular|cervical|submandibular|submental|parotid|occipital|mastoid|retropharyngeal|facial|buccal|lingual|supraclavicular)/.test(n)) return { region: 'head_neck', subgroup: 'Head & Neck Nodes' };
+      if (/(thymus|mediastin|bronch|tracheobronch|pulmonary|axillary|pectoral|parasternal|intercostal|thoracic duct|diaphragmatic|phrenic)/.test(n)) return { region: 'thorax', subgroup: 'Thorax, Thymus & Axillary' };
+      if (/(spleen|celiac|gastric|pyloric|hepatic|pancreatic|mesenteric|colic|ileocolic|aortic|caval|lumbar|iliac|sacral|rectal|vesical|pelvic|cisterna)/.test(n)) return { region: 'abdomen', subgroup: 'Abdomen, Spleen & Pelvis' };
+      return { region: 'limbs', subgroup: 'Inguinal & Limb Nodes' };
+    }
+
+    return { region: 'all', subgroup: 'All Structures' };
+  }
+
+  // =========================================================================
+  // 2. SOUND ENGINE (Web Audio API)
+  // =========================================================================
+  class SoundFX {
+    constructor() { this.enabled = true; this.ctx = null; }
+    init() {
+      if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    }
+    tone(freq, type, dur, vol = 0.08, delay = 0) {
+      if (!this.enabled) return;
+      this.init();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+    tick() { this.tone(520 + Math.random() * 60, 'triangle', 0.03, 0.02); }
+    correct(streak) {
+      const b = Math.min(streak, 10) * 18;
+      this.tone(523.25 + b, 'sine', 0.16, 0.085, 0);
+      this.tone(659.25 + b, 'sine', 0.2, 0.085, 0.06);
+      this.tone(783.99 + b, 'triangle', 0.26, 0.07, 0.12);
+    }
+    wrong() {
+      this.tone(190, 'sawtooth', 0.14, 0.05, 0);
+      this.tone(155, 'sawtooth', 0.18, 0.045, 0.07);
+    }
+    hint() {
+      this.tone(440, 'sine', 0.12, 0.045, 0);
+      this.tone(554.37, 'sine', 0.15, 0.045, 0.06);
+    }
+    fanfare() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => this.tone(f, 'triangle', 0.34, 0.08, i * 0.08));
+    }
+  }
+  const sfx = new SoundFX();
+
+  // =========================================================================
+  // 3. APP STATE & PERSISTENCE
+  // =========================================================================
+  const STORAGE_KEY = 'anatotype_full_v2';
+  const state = {
+    mode: 'play',
+    systems: [],
+    activeSystemId: null,
+    modalSystemId: null,
+    activeRegionId: 'all',      // 'all' or region ID (e.g. 'skull', 'thorax', 'spine')
+    activeSubgroup: '',         // optional focused sub-group (e.g. 'Ear Ossicles')
+    lexicon: {},
+    definitions: {},
+    filterText: '',
+    visibleSystems: new Set(),
+    ghostSystems: new Set(),
+    expandedPartsGroups: new Set(),
+    activeDrawerGroup: '',
+    hiddenPartIds: new Set(),
+    hiddenHistory: [],
+    isolatedPartId: '',
+    isolatedSubgroups: new Set(),
+    subgroupOpacity: {},
+    partOpacity: {},
+    hubmapOrgans: [],
+    quizAllVisible: false,
+    showFascia: false,
+    srs: {},
+    xray: false,
+    autoRotate: false,
+    dark: true,
+    sound: true,
+    mastered: {},
+    streak: 0,
+    bestStreak: 0,
+    attempts: 0,
+    hits: 0,
+    currentPart: null,
+    hintLevel: 0,
+    isRevealed: false,
+    queue: [],
+    dailyList: [],
+    dailyIdx: 0,
+    dailyResults: [],
+    dailyStartTime: 0,
+    dailyTimerInterval: null
+  };
+
+  function loadStorage() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      if (saved.mastered) state.mastered = saved.mastered;
+      if (saved.srs && typeof saved.srs === 'object') state.srs = saved.srs;
+      if (typeof saved.bestStreak === 'number') state.bestStreak = saved.bestStreak;
+      if (typeof saved.dark === 'boolean') state.dark = saved.dark;
+      if (typeof saved.sound === 'boolean') state.sound = saved.sound;
+    } catch (_) {}
+  }
+
+  function saveStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        mastered: state.mastered,
+        srs: state.srs,
+        bestStreak: state.bestStreak,
+        dark: state.dark,
+        sound: state.sound
+      }));
+    } catch (_) {}
+  }
+
+  function getActiveSystem() {
+    return state.systems.find(s => s.id === state.activeSystemId) || state.systems[0] || null;
+  }
+
+  function getRegionLabel(sysId, regionId) {
+    const regs = SYSTEM_REGIONS[sysId] || [];
+    const found = regs.find(r => r.id === regionId);
+    return found ? found.label : 'Full System';
+  }
+
+  // =========================================================================
+  // 4. THREE.JS STUDIO + HIGH-CONTRAST ANATOMY HIGHLIGHTER
+  // =========================================================================
+  let scene, camera, renderer, rootGroup, highlightOverlayGroup, clock, gltfLoader;
+  const loadedGroups = new Map();
+  let partMeshMap = new Map();
+  let interactiveMeshes = [];
+  let globalBodyNorm = null;
+
+  let highlightedEntries = [];
+  const xrayMatCache = new WeakMap();
+  const dimMatCache = new WeakMap();
+
+  const camCtrl = {
+    azimuth: 0.18,
+    polar: 1.48,
+    distance: 3.4,
+    targetAzimuth: 0.18,
+    targetPolar: 1.48,
+    targetDistance: 3.4,
+    targetCenter: new THREE.Vector3(0, 0, 0),
+    currentCenter: new THREE.Vector3(0, 0, 0),
+    isDragging: false,
+    isPanning: false,
+    prevX: 0,
+    prevY: 0,
+    dragDist: 0,
+    pinchDist: 0
+  };
+
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+
+  let highlightColorIdx = -1;
+  let lastHighlightTargetKey = '';
+  const HIGHLIGHT_PALETTES = [
+    // 0: Solid Light Orange (AnatoMax-style sculpted orange)
+    { color: 0xfb923c, emissive: 0xea580c, overlay: 0xfb923c },
+    // 1: Deep Purple
+    { color: 0x6b21a8, emissive: 0x581c87, overlay: 0x7e22ce }
+  ];
+
+  function getHighlightPalette(targetKey, sysId = '') {
+    const activeSysId = sysId || state.activeSystemId || '';
+    // Cardiovascular (and HuBMAP Heart) always use solid orange only
+    if (activeSysId === 'cardiovascular' || activeSysId === 'hubmap_heart') {
+      return HIGHLIGHT_PALETTES[0];
+    }
+    const key = String(targetKey || '');
+    if (key && key !== lastHighlightTargetKey) {
+      highlightColorIdx = (highlightColorIdx + 1) % HIGHLIGHT_PALETTES.length;
+      lastHighlightTargetKey = key;
+    } else if (highlightColorIdx < 0) {
+      highlightColorIdx = 0;
+    }
+    return HIGHLIGHT_PALETTES[highlightColorIdx];
+  }
+
+  function initThree() {
+    const container = document.getElementById('studio-canvas-wrap');
+    scene = new THREE.Scene();
+    clock = new THREE.Clock();
+
+    camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.01, 100);
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x2b3340, 0.44);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(0xfffef9, 1.68);
+    key.position.set(-2.6, 4.2, 3.8);
+    key.castShadow = true;
+    key.shadow.mapSize.width = 2048;
+    key.shadow.mapSize.height = 2048;
+    key.shadow.camera.near = 0.05;
+    key.shadow.camera.far = 14;
+    const d = 2.0;
+    key.shadow.camera.left = -d;
+    key.shadow.camera.right = d;
+    key.shadow.camera.top = d;
+    key.shadow.camera.bottom = -d;
+    key.shadow.bias = -0.0003;
+    key.shadow.normalBias = 0.012;
+    scene.add(key);
+    scene.add(key.target);
+    const fill = new THREE.DirectionalLight(0xcbd5e1, 0.22);
+    fill.position.set(3.8, -0.8, 1.5);
+    scene.add(fill);
+    const rim = new THREE.DirectionalLight(0xffffff, 0.28);
+    rim.position.set(0.5, 2.0, -4.0);
+    scene.add(rim);
+    window._studioLights = { hemi, key, fill, rim };
+    updateStudioLighting();
+
+    rootGroup = new THREE.Group();
+    scene.add(rootGroup);
+    highlightOverlayGroup = new THREE.Group();
+    scene.add(highlightOverlayGroup);
+
+    if (typeof THREE.GLTFLoader !== 'undefined') {
+      gltfLoader = new THREE.GLTFLoader();
+      if (typeof THREE.DRACOLoader !== 'undefined') {
+        const draco = new THREE.DRACOLoader();
+        draco.setDecoderPath('./draco/');
+        gltfLoader.setDRACOLoader(draco);
+      }
+    }
+
+    bindPointerControls(container);
+    window.addEventListener('resize', handleResize);
+    animate();
+  }
+
+  function handleResize() {
+    const container = document.getElementById('studio-canvas-wrap');
+    if (!container || !camera || !renderer) return;
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+
+  function showLoading(title, sub) {
+    const ov = document.getElementById('loading-overlay');
+    document.getElementById('loading-title').textContent = title;
+    document.getElementById('loading-sub').textContent = sub || '';
+    ov.classList.remove('opacity-0', 'pointer-events-none');
+  }
+  function hideLoading() {
+    document.getElementById('loading-overlay').classList.add('opacity-0', 'pointer-events-none');
+  }
+
+  let lexLowerMap = null;
+  let defLowerMap = null;
+
+  function ensureLowercaseMaps() {
+    if (!lexLowerMap && state.lexicon) {
+      lexLowerMap = new Map();
+      for (const [k, v] of Object.entries(state.lexicon)) {
+        const norm = k.toLowerCase().trim();
+        lexLowerMap.set(norm, v);
+        const unparen = norm.replace(/^\((.+)\)$/, '$1').trim();
+        if (!lexLowerMap.has(unparen)) lexLowerMap.set(unparen, v);
+      }
+    }
+    if (!defLowerMap && state.definitions) {
+      defLowerMap = new Map();
+      for (const [k, v] of Object.entries(state.definitions)) {
+        const norm = k.toLowerCase().trim();
+        defLowerMap.set(norm, v);
+        const unparen = norm.replace(/^\((.+)\)$/, '$1').trim();
+        if (!defLowerMap.has(unparen)) defLowerMap.set(unparen, v);
+      }
+    }
+  }
+
+  function slugKey(str) {
+    return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function buildCanonicalResolver(rawNames) {
+    const exactSlug = new Map();
+    const baseSlug = new Map();
+    (rawNames || []).forEach(rn => {
+      exactSlug.set(slugKey(rn), rn);
+      const stripped = rn.replace(/\.(l|r|el|er)$/i, '').trim();
+      const bk = slugKey(stripped);
+      if (!baseSlug.has(bk)) baseSlug.set(bk, rn);
+    });
+    return (raw) => {
+      if (!raw) return raw;
+      // Direct exact match
+      if ((rawNames || []).includes(raw)) return raw;
+      // Strip Three.js multi-primitive suffixes (_1, _2) or Blender (.001) suffixes
+      const candidates = [
+        raw,
+        raw.replace(/(_\d+|\.\d{3}|\s+\d+)$/g, '').trim(),
+        raw.replace(/(_\d+)+$/g, '').trim()
+      ];
+      for (const c of candidates) {
+        const k = slugKey(c);
+        if (exactSlug.has(k)) return exactSlug.get(k);
+      }
+      for (const c of candidates) {
+        const k = slugKey(c);
+        if (baseSlug.has(k)) return baseSlug.get(k);
+      }
+      return candidates[1] || raw;
+    };
+  }
+
+  function parseZAName(raw) {
+    let side = '';
+    let clean = (raw || '').trim();
+    // Strip HuBMAP Reference Organ prefixes (e.g. VH_M_mitral_valve, Allen_M_hippocampus)
+    clean = clean.replace(/^(?:VH_[MF]_|Allen_[MF]_|FMA_\d+_)/i, '').trim();
+    // Strip trailing GLTF primitive/duplicate indices like _1, _2, .001
+    clean = clean.replace(/(_\d+|\.\d{3})$/g, '').trim();
+    if (/\.(l|el)$/i.test(clean)) { side = 'Left'; clean = clean.replace(/\.(l|el)$/i, ''); }
+    else if (/\.(r|er)$/i.test(clean)) { side = 'Right'; clean = clean.replace(/\.(r|er)$/i, ''); }
+    else if (/\b(left)$/i.test(clean) && !/^left\b/i.test(clean)) { side = 'Left'; clean = clean.replace(/[\s_.-]+left$/i, ''); }
+    else if (/\b(right)$/i.test(clean) && !/^right\b/i.test(clean)) { side = 'Right'; clean = clean.replace(/[\s_.-]+right$/i, ''); }
+    clean = clean.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+    // Clean HuBMAP heart chamber phrasing
+    clean = clean.replace(/^heart\s+(left|right)\s+ventricle$/i, '$1 ventricle')
+                 .replace(/^(left|right)\s+cardiac\s+atrium$/i, '$1 atrium')
+                 .replace(/^papillary muscle of heart\s+(anterior|posterior|medial|anterolateral|posteromedial)$/i, '$1 papillary muscle');
+    // Remove outer parentheses used by Z-Anatomy for unofficial terms e.g. "(Adductor minimus)"
+    clean = clean.replace(/^\((.+)\)$/, '$1').trim();
+    // Clean accidental merged .r/.l on common anatomical nouns if any custom GLB lacked canonical match
+    clean = clean.replace(/\b(bone|muscle|artery|vein|nerve|ligament|cartilage|tendon|sinus|node|gland|fascia|bursa|disc|rib|phalanx)([rl])$/i, (_, word, s) => {
+      if (!side) side = s.toLowerCase() === 'l' ? 'Left' : 'Right';
+      return word;
+    });
+    if (clean) clean = clean.charAt(0).toUpperCase() + clean.slice(1);
+    return { clean, side };
+  }
+
+  const SUBPART_PREFIX_RE = /^(?:sternocostal|clavicular|abdominal|acromial|scapular\s+spinal|spinal|ascending|descending|transverse|long|short|lateral|medial|anterior|posterior|superior|inferior|deep|superficial|middle|internal|external|humeral|ulnar|radial|humero-ulnar|oblique|straight|orbital|palpebral|opercular|triangular|ary-epiglottic|thyro-epiglottic|dorsal|ventral|sternal|costal|lumbar)\s+(?:head|heads|part|parts|belly|bellies|portion|layer)\s+of\s+(.+)$/i;
+
+  function simplifyMedicalName(clean, sysId) {
+    let name = (clean || '').replace(/\s+/g, ' ').trim();
+    // Clean Z-Anatomy editorial / segment parentheticals while keeping Atlas (C1), Axis (C2), etc.
+    name = name.replace(/\s*\(\/\/[^)]*\)?$/g, '').trim();
+    name = name.replace(/\s*\((?:B[IVX+]+|[IVX]+|M\d|A\d|P\d|Lateral meniscus|Medial meniscus|Middle anterior part|Middle posterior part|Posterior dorsal part)\)$/i, '').trim();
+
+    let subpart = '';
+    const m = name.match(SUBPART_PREFIX_RE);
+    if (m) {
+      subpart = name.slice(0, m[0].length - m[1].length).replace(/\s+of\s*$/i, '').trim();
+      name = m[1].trim();
+    }
+
+    if (sysId === 'muscular') {
+      const stripped = name.replace(/\s+muscles?$/i, '').trim();
+      if (stripped && !/^(anterior|posterior|superior|inferior|lateral|medial|deep|superficial|internal|external|oblique|transverse|long|short|great|small|papillary|ciliary|cardiac|smooth|skeletal)$/i.test(stripped)) {
+        name = stripped;
+      }
+    }
+
+    if (name) name = name.charAt(0).toUpperCase() + name.slice(1);
+    return { name: name || clean, subpart };
+  }
+
+  function buildMedicalAliases(displayName, origClean, side, latin, sysId) {
+    const set = new Set();
+    const add = (v) => { if (v && v.trim()) set.add(v.trim().toLowerCase()); };
+    add(displayName);
+    if (origClean && origClean !== displayName) add(origClean);
+    if (side) add(`${side} ${displayName}`);
+    if (latin) add(latin);
+
+    // Accept standard medical abbreviations & muscle/bone/vessel suffixes
+    if (sysId === 'muscular') {
+      const base = displayName.replace(/\s+muscles?$/i, '').trim();
+      add(base);
+      add(`${base} muscle`);
+      add(`${base} m`);
+      add(`${base} m.`);
+      if (side) {
+        add(`${side} ${base}`);
+        add(`${side} ${base} muscle`);
+      }
+    } else if (/\bartery$/i.test(displayName)) {
+      const base = displayName.replace(/\s+artery$/i, '').trim();
+      add(`${base} a`);
+      add(`${base} a.`);
+    } else if (/\bvein$/i.test(displayName)) {
+      const base = displayName.replace(/\s+vein$/i, '').trim();
+      add(`${base} v`);
+      add(`${base} v.`);
+    } else if (/\bnerve$/i.test(displayName)) {
+      const base = displayName.replace(/\s+nerve$/i, '').trim();
+      add(`${base} n`);
+      add(`${base} n.`);
+    } else if (/\bligament$/i.test(displayName)) {
+      const base = displayName.replace(/\s+ligament$/i, '').trim();
+      add(`${base} lig`);
+      add(`${base} lig.`);
+    } else if (/\bbone$/i.test(displayName)) {
+      const base = displayName.replace(/\s+bone$/i, '').trim();
+      if (base.length >= 4) add(base);
+    }
+
+    // Common medical-school shorthand nicknames
+    const low = displayName.toLowerCase();
+    const SHORTHAND = {
+      'pectoralis major': ['pec major', 'pecs', 'pec maj'],
+      'pectoralis minor': ['pec minor', 'pec min'],
+      'sternocleidomastoid': ['scm'],
+      'latissimus dorsi': ['lats', 'lat'],
+      'rectus abdominis': ['abs'],
+      'deltoid': ['delt', 'delts'],
+      'trapezius': ['trap', 'traps'],
+      'biceps brachii': ['biceps'],
+      'triceps brachii': ['triceps'],
+      'gluteus maximus': ['glutes', 'glute max'],
+      'gluteus medius': ['glute med'],
+      'gluteus minimus': ['glute min'],
+      'gastrocnemius': ['gastroc', 'calf']
+    };
+    if (SHORTHAND[low]) SHORTHAND[low].forEach(add);
+    return Array.from(set);
+  }
+
+  function cleanDefinitionText(rawText) {
+    if (!rawText) return '';
+    let t = String(rawText);
+    // Reject known Wikipedia disambiguation misfires (e.g. Greek military phalanx, bird beak)
+    if (/military formation|bird's beak|may also refer to:/i.test(t)) return '';
+    // Remove raw Wikipedia URLs, Feneis reference codes, and wiki section headings
+    t = t.replace(/https?:\/\/\S+/gi, ' ');
+    t = t.replace(/={2,}\s*[^=]+?\s*={2,}/g, ' ');
+    t = t.replace(/\bFeneis\s+[\d.]+/gi, ' ');
+    t = t.replace(/\(\s*;\s*/g, '(');
+    t = t.replace(/\s+/g, ' ').trim();
+    if (t.length > 420) {
+      const cut = t.slice(0, 420);
+      const lastPeriod = cut.lastIndexOf('.');
+      t = (lastPeriod > 180 ? cut.slice(0, lastPeriod + 1) : cut.replace(/\s+\S*$/, '') + '...');
+    }
+    return t;
+  }
+
+  function lookupLexicon(zaName, cleanName, sysName = '', regionLabel = '', subgroup = '') {
+    ensureLowercaseMaps();
+    const baseNoSide = (zaName || '').replace(/\.(l|r|el|er)$/i, '').trim();
+    const keysToTry = [
+      cleanName,
+      `${cleanName} muscle`,
+      `${cleanName} bone`,
+      cleanName.replace(/\s*\([^)]*\)\s*/g, ' ').trim(),
+      cleanName.replace(/\s+(muscle|bone|ligament)$/i, '').trim(),
+      baseNoSide,
+      zaName
+    ].filter(Boolean);
+
+    let latin = '';
+    if (lexLowerMap) {
+      for (const k of keysToTry) {
+        const entry = lexLowerMap.get(k.toLowerCase());
+        if (entry) {
+          latin = typeof entry === 'string' ? entry : (entry.latin || entry.la || entry.Latin || '');
+          if (latin) break;
+        }
+      }
+    }
+
+    let clue = '';
+    if (defLowerMap) {
+      for (const k of keysToTry) {
+        const defEntry = defLowerMap.get(k.toLowerCase());
+        if (defEntry) {
+          const raw = typeof defEntry === 'string' ? defEntry : (defEntry.text || defEntry.summary || defEntry.definition || '');
+          clue = cleanDefinitionText(raw);
+          if (clue) break;
+        }
+      }
+      // Secondary fallback: match parent anatomical noun if compound name has no exact Wikipedia entry
+      if (!clue) {
+        const low = cleanName.toLowerCase();
+        if (/\bphalanx\b/.test(low)) {
+          const digitArea = /foot|toe/.test(low) ? 'toe (foot)' : 'finger (hand)';
+          const pos = /distal/.test(low) ? 'distal (tip)' : (/middle/.test(low) ? 'middle' : 'proximal (base)');
+          clue = `The ${pos} phalanx bone of the ${digitArea}, forming part of the articulated skeletal framework that supports gripping, fine motor movement, and balance.`;
+        } else if (/\bcostal cartilage\b/.test(low)) {
+          clue = 'A bar of hyaline cartilage connecting the anterior end of a rib toward the sternum, giving the thoracic cage elasticity during breathing.';
+        } else if (/\bethmoid\b/.test(low)) {
+          clue = cleanDefinitionText(defLowerMap.get('ethmoid bone') || '');
+        } else if (/\brib\b/.test(low)) {
+          clue = 'One of the curved thoracic bones arching from the thoracic vertebrae around the chest to protect the heart and lungs and assist respiration.';
+        } else if (/\bvertebra\b/.test(low)) {
+          clue = 'An interlocking bone of the vertebral column that supports body weight, enables trunk mobility, and protects the spinal cord.';
+        }
+      }
+    }
+
+    if (!clue) {
+      const locParts = [subgroup, regionLabel].filter(x => x && x !== 'Full System' && x !== 'Other Structures');
+      const locText = locParts.length ? ` in the ${locParts.join(' — ')} region` : '';
+      clue = `${cleanName} is an anatomical structure${locText} of the ${sysName || 'human body'}${latin ? ` (Latin: ${latin})` : ''}.`;
+    }
+    return { latin, clue };
+  }
+
+  async function fetchJsonWithFallback(relPath) {
+    for (const base of ATLAS_BASES) {
+      try {
+        const res = await fetch(base + relPath);
+        if (res.ok) return await res.json();
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function normalizeSystemsIndex(raw) {
+    const list = [];
+    let arr;
+    if (Array.isArray(raw)) {
+      arr = raw;
+    } else if (Array.isArray(raw?.systems)) {
+      arr = raw.systems;
+    } else {
+      arr = Object.entries(raw || {}).map(([k, v]) => {
+        if (Array.isArray(v)) {
+          const pretty = k.charAt(0).toUpperCase() + k.slice(1) + ' System';
+          return { id: k, name: pretty, file: `models/${k}.glb`, count: v.length, rawNames: v };
+        }
+        return { id: k, ...(v && typeof v === 'object' ? v : {}) };
+      });
+    }
+    for (const item of arr) {
+      const id = String(item.id || item.key || item.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      if (!id) continue;
+      const name = item.name || item.label || item.title || (id.charAt(0).toUpperCase() + id.slice(1));
+      let file = String(item.file || item.model || item.glb || item.path || `models/${id}.glb`).replace(/^\.?\//, '');
+      if (!file.endsWith('.glb') && !file.endsWith('.gltf')) file += '.glb';
+      if (!file.includes('/')) file = 'models/' + file;
+      const count = item.count || item.structureCount || (Array.isArray(item.structures) ? item.structures.length : 0);
+      const vis = getSystemVisual(id, name);
+      list.push({
+        id,
+        name,
+        short: name.replace(/\s*system$/i, ''),
+        file,
+        count,
+        rawNames: item.rawNames || [],
+        icon: vis.icon,
+        accent: item.color || vis.accent,
+        desc: vis.desc,
+        loaded: false,
+        parts: []
+      });
+    }
+    return list;
+  }
+
+  function getAncestorZAName(obj) {
+    let cur = obj;
+    while (cur) {
+      if (cur.userData && cur.userData.za_name) return cur.userData.za_name;
+      cur = cur.parent;
+    }
+    return (obj && obj.name) || (obj && obj.parent && obj.parent.name) || '';
+  }
+
+  function extractPartsFromGLTF(gltfScene, sysId, sysName, rawNames = []) {
+    const flatGroup = new THREE.Group();
+    gltfScene.updateMatrixWorld(true);
+    const resolveCanonical = buildCanonicalResolver(rawNames);
+
+    // Snapshot every mesh's world matrix & real-world meter position BEFORE detaching any parent
+    const rawMeshes = [];
+    gltfScene.traverse(obj => {
+      if (!obj.isMesh || !obj.geometry) return;
+      const rawZa = getAncestorZAName(obj);
+      const za = resolveCanonical(rawZa);
+      if (!za || /\.(j|g)$/i.test(za) || /^\?/.test(za.trim())) return;
+      const posAttr = obj.geometry.attributes && obj.geometry.attributes.position;
+      if (!posAttr || posAttr.count <= 3) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      const c = box.getCenter(new THREE.Vector3());
+      rawMeshes.push({ mesh: obj, za, worldMat: obj.matrixWorld.clone(), worldY: c.y, worldAbsX: Math.abs(c.x) });
+    });
+
+    const isCustom = String(sysId).startsWith('custom_') || String(sysId).startsWith('hubmap_');
+    let center, normScale;
+    if (!isCustom && globalBodyNorm) {
+      center = globalBodyNorm.center.clone();
+      normScale = globalBodyNorm.scale;
+    } else {
+      const fullBox = new THREE.Box3().setFromObject(gltfScene);
+      const size = fullBox.getSize(new THREE.Vector3());
+      center = fullBox.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      normScale = (String(sysId).startsWith('hubmap_') ? 2.1 : 3.0) / maxDim;
+      if (!isCustom) globalBodyNorm = { center: center.clone(), scale: normScale };
+    }
+
+    const partsById = new Map();
+    const localMeshMap = new Map();
+
+    for (const { mesh, za, worldMat, worldY, worldAbsX } of rawMeshes) {
+      mesh.parent && mesh.parent.remove(mesh);
+      mesh.matrixAutoUpdate = true;
+      mesh.matrix.copy(worldMat);
+      mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+
+      const { clean: rawClean, side } = parseZAName(za);
+      const { name: displayName, subpart } = simplifyMedicalName(rawClean, sysId);
+      const partId = `${sysId}::${displayName.toLowerCase()}${side ? '::' + side.toLowerCase() : ''}`;
+      const matName = (mesh.material && !Array.isArray(mesh.material) && mesh.material.name) ? mesh.material.name.toLowerCase() : '';
+      const isFascia = matName.includes('fascia') || /\bfascia\b/i.test(za);
+      const { region, subgroup } = classifyRegionAndSubgroup(sysId, displayName, worldY, worldAbsX);
+
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      // Give skeletal bones & sutures linear-correct AnatoMax sculpted matte stone-ivory shading
+      if (sysId === 'skeletal' && !Array.isArray(mesh.material) && mesh.material && mesh.material.color) {
+        const mName = (mesh.material.name || '').toLowerCase();
+        if (mName.includes('suture')) {
+          const sutMat = mesh.material.clone();
+          sutMat.color.copy(new THREE.Color(0x5d615a).convertSRGBToLinear());
+          if (typeof sutMat.roughness === 'number') sutMat.roughness = 0.92;
+          if (typeof sutMat.metalness === 'number') sutMat.metalness = 0.0;
+          mesh.material = sutMat;
+        } else if (mName.includes('bone') || subgroup !== 'Teeth & Nasal Cartilage') {
+          const boneMat = mesh.material.clone();
+          boneMat.color.copy(new THREE.Color(0xc4c6be).convertSRGBToLinear());
+          if (typeof boneMat.roughness === 'number') boneMat.roughness = 0.84;
+          if (typeof boneMat.metalness === 'number') boneMat.metalness = 0.0;
+          boneMat.side = THREE.DoubleSide;
+          mesh.material = boneMat;
+        }
+      } else if ((sysId === 'cardiovascular' || sysId === 'hubmap_heart') && !Array.isArray(mesh.material) && mesh.material && mesh.material.color) {
+        const mName = (mesh.material.name || '').toLowerCase();
+        const isBlueVessel = mName.includes('vein') && !mName.includes('pulmonary vein') || mName.includes('pulmonary artery');
+        const isWhiteTissue = mName.includes('ligament') || mName.includes('cartilage') || /valve|cusp|chordae/i.test(displayName);
+        if (!isBlueVessel && !isWhiteTissue) {
+          const isHeartMuscle = sysId === 'hubmap_heart' || mName.includes('trapezius') || (region === 'heart' && !/artery|coronary/i.test(displayName));
+          const redMat = mesh.material.clone();
+          redMat.color.copy(new THREE.Color(isHeartMuscle ? 0x7f1d1d : 0x991b1b).convertSRGBToLinear());
+          if (typeof redMat.roughness === 'number') redMat.roughness = isHeartMuscle ? 0.56 : 0.46;
+          if (typeof redMat.metalness === 'number') redMat.metalness = 0.04;
+          mesh.material = redMat;
+        }
+      }
+
+      mesh.userData.partId = partId;
+      mesh.userData.za_name = za;
+      mesh.userData.origMaterial = mesh.material;
+      mesh.userData.isFascia = isFascia;
+      mesh.userData.region = region;
+      mesh.userData.subgroup = subgroup;
+      mesh.visible = !isFascia || state.showFascia;
+
+      flatGroup.add(mesh);
+      if (!localMeshMap.has(partId)) localMeshMap.set(partId, []);
+      localMeshMap.get(partId).push(mesh);
+
+      if (!partsById.has(partId)) {
+        const regLabel = getRegionLabel(sysId, region);
+        let { latin, clue } = lookupLexicon(za, displayName, sysName, regLabel, subgroup);
+        if (subpart && sysId === 'muscular' && /^(?:pars|caput|venter|stratum)\s+/i.test(latin || '')) {
+          latin = `M. ${displayName.toLowerCase()}`;
+        }
+        const aliases = buildMedicalAliases(displayName, rawClean, side, latin, sysId);
+        partsById.set(partId, {
+          id: partId,
+          za_name: za,
+          name: displayName,
+          side,
+          latin,
+          aliases,
+          subparts: subpart ? [subpart] : [],
+          clue,
+          sysId,
+          isFascia,
+          region,
+          subgroup
+        });
+      } else {
+        const existing = partsById.get(partId);
+        if (subpart && !existing.subparts.includes(subpart)) existing.subparts.push(subpart);
+        if (rawClean && !existing.aliases.includes(rawClean.toLowerCase())) {
+          existing.aliases.push(rawClean.toLowerCase());
+        }
+        // Prefer the main parent structure's Wikipedia definition if an earlier sub-part had a fragment
+        const regLabel = getRegionLabel(sysId, region);
+        const { clue: altClue } = lookupLexicon(za, displayName, sysName, regLabel, subgroup);
+        const dnLow = displayName.toLowerCase();
+        const curGood = existing.clue && existing.clue.toLowerCase().includes(dnLow) && !/^\(\.\.\.\)/.test(existing.clue);
+        const altGood = altClue && altClue.toLowerCase().includes(dnLow) && !/^\(\.\.\.\)/.test(altClue);
+        if (!curGood && altGood) existing.clue = altClue;
+      }
+    }
+
+    flatGroup.position.copy(center).multiplyScalar(-normScale);
+    flatGroup.scale.setScalar(normScale);
+    flatGroup.updateMatrixWorld(true);
+    flatGroup.userData.meshMap = localMeshMap;
+    return { group: flatGroup, parts: Array.from(partsById.values()) };
+  }
+
+  async function loadSystemGLB(sys, keepOtherLayers = false) {
+    if (sys.loaded && loadedGroups.has(sys.id)) {
+      activateSystemGroup(sys, keepOtherLayers);
+      return true;
+    }
+    if (!gltfLoader) return false;
+
+    showLoading(`Loading ${sys.name}...`, 'Decoding local 3D anatomy meshes');
+
+    const tryLoad = (url) => new Promise((resolve, reject) => {
+      gltfLoader.load(
+        url,
+        (gltf) => resolve(gltf),
+        (xhr) => {
+          if (xhr.total > 0) {
+            const pct = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+            document.getElementById('loading-sub').textContent = `Loading local 3D meshes... ${pct}%`;
+          }
+        },
+        (err) => reject(err)
+      );
+    });
+
+    let gltf = null;
+    for (const base of ATLAS_BASES) {
+      try {
+        gltf = await tryLoad(base + sys.file);
+        break;
+      } catch (_) {}
+    }
+
+    if (!gltf) {
+      hideLoading();
+      showFeedback(`Could not load local model: ${sys.file}`, 'error');
+      return false;
+    }
+
+    document.getElementById('loading-sub').textContent = 'Indexing anatomical regions & sub-parts...';
+    await new Promise(r => setTimeout(r, 15));
+
+    const { group, parts } = extractPartsFromGLTF(gltf.scene, sys.id, sys.name, sys.rawNames || []);
+    sys.parts = parts;
+    sys.count = parts.length;
+    sys.loaded = true;
+    loadedGroups.set(sys.id, group);
+
+    activateSystemGroup(sys, keepOtherLayers);
+    hideLoading();
+    return true;
+  }
+
+  function restoreHighlightedMaterials() {
+    for (const { mesh, origMat, hiMat } of highlightedEntries) {
+      mesh.material = origMat;
+      if (hiMat && typeof hiMat.dispose === 'function') hiMat.dispose();
+    }
+    highlightedEntries = [];
+    if (highlightOverlayGroup) {
+      while (highlightOverlayGroup.children.length > 0) {
+        const child = highlightOverlayGroup.children[0];
+        if (child.material && typeof child.material.dispose === 'function') child.material.dispose();
+        highlightOverlayGroup.remove(child);
+      }
+    }
+  }
+
+  function isMeshAllowedByRegion(m) {
+    if (m.userData.isFascia && !state.showFascia) return false;
+    if (state.hiddenPartIds && state.hiddenPartIds.has(m.userData.partId)) return false;
+    if (state.isolatedPartId) return m.userData.partId === state.isolatedPartId;
+    if (state.isolatedSubgroups && state.isolatedSubgroups.size > 0) {
+      return state.isolatedSubgroups.has(m.userData.subgroup);
+    }
+    if (state.activeRegionId && state.activeRegionId !== 'all') {
+      return m.userData.region === state.activeRegionId;
+    }
+    return true;
+  }
+
+  function updateHiddenBarUI() {
+    const bar = document.getElementById('hidden-bar');
+    const lbl = document.getElementById('hidden-bar-label');
+    const undoBtn = document.getElementById('btn-undo-hide');
+    if (!bar || !lbl) return;
+    const hideCount = state.hiddenPartIds.size;
+    const isoParts = [];
+    if (state.isolatedPartId) {
+      const p = findPartAcrossSystems(state.isolatedPartId);
+      isoParts.push(`Isolated: ${p ? p.name : 'Structure'}`);
+    } else if (state.isolatedSubgroups && state.isolatedSubgroups.size > 0) {
+      const names = Array.from(state.isolatedSubgroups);
+      isoParts.push(names.length <= 2 ? `Showing: ${names.join(' + ')}` : `Showing ${names.length} combined parts`);
+    }
+    if (hideCount > 0) isoParts.push(`${hideCount} hidden`);
+
+    if (isoParts.length > 0) {
+      lbl.textContent = isoParts.join(' · ');
+      bar.classList.remove('hidden');
+      if (undoBtn) undoBtn.classList.toggle('hidden', state.hiddenHistory.length === 0);
+    } else {
+      bar.classList.add('hidden');
+    }
+    const isoBtn = document.getElementById('explore-isolate-btn');
+    if (isoBtn) {
+      const isIso = Boolean(state.isolatedPartId && state.currentPart && state.isolatedPartId === state.currentPart.id);
+      isoBtn.innerHTML = `<i data-lucide="${isIso ? 'maximize-2' : 'focus'}" class="w-3.5 h-3.5"></i><span>${isIso ? 'Show All' : 'Isolate'}</span>`;
+      if (window.lucide) lucide.createIcons();
+    }
+  }
+
+  function hideSelectedPart() {
+    if (!state.currentPart) return;
+    const pid = state.currentPart.id;
+    state.hiddenPartIds.add(pid);
+    state.hiddenHistory.push(pid);
+    if (state.isolatedPartId === pid) state.isolatedPartId = '';
+    state.currentPart = null;
+    restoreHighlightedMaterials();
+    applyXRayToScene();
+    updateHiddenBarUI();
+    document.getElementById('explore-name').textContent = 'Layer peeled — click underneath';
+    document.getElementById('explore-latin').textContent = 'Press H to hide another layer, or Undo / Show All above';
+    const subEl = document.getElementById('explore-subparts');
+    if (subEl) subEl.classList.add('hidden');
+    document.getElementById('explore-note').textContent = 'Click any newly exposed deeper structure (such as Pectoralis minor) to inspect or quiz it.';
+  }
+
+  function undoLastHide() {
+    const pid = state.hiddenHistory.pop();
+    if (!pid) return;
+    state.hiddenPartIds.delete(pid);
+    applyXRayToScene();
+    updateHiddenBarUI();
+    const p = findPartAcrossSystems(pid);
+    if (p) selectExplorePart(p, state.systems.find(s => s.id === p.sysId) || getActiveSystem(), true);
+  }
+
+  function showAllHiddenAndUnisolate() {
+    state.hiddenPartIds.clear();
+    state.hiddenHistory = [];
+    state.isolatedPartId = '';
+    state.isolatedSubgroups.clear();
+    state.subgroupOpacity = {};
+    state.partOpacity = {};
+    applyXRayToScene();
+    updateHiddenBarUI();
+    if (!document.getElementById('parts-drawer').classList.contains('hidden')) renderPartsDrawer();
+    frameActiveRegionOrBody();
+  }
+
+  function toggleIsolatePart(part) {
+    if (!part) return;
+    if (state.isolatedPartId === part.id) {
+      state.isolatedPartId = '';
+      applyXRayToScene();
+      updateHiddenBarUI();
+      frameActiveRegionOrBody();
+    } else {
+      state.isolatedSubgroups.clear();
+      state.isolatedPartId = part.id;
+      state.hiddenPartIds.delete(part.id);
+      applyXRayToScene();
+      applyActiveHighlight();
+      focusPartCamera(part, false);
+      updateHiddenBarUI();
+    }
+  }
+
+  function isolateSubgroup(groupName) {
+    if (!groupName) return;
+    state.isolatedPartId = '';
+    if (state.isolatedSubgroups.has(groupName)) {
+      state.isolatedSubgroups.delete(groupName);
+    } else {
+      state.isolatedSubgroups.add(groupName);
+    }
+    restoreHighlightedMaterials();
+    applyXRayToScene();
+    updateHiddenBarUI();
+    frameActiveRegionOrBody();
+  }
+
+  function syncVisibleLayers(keepCamera = true) {
+    restoreHighlightedMaterials();
+    while (rootGroup.children.length > 0) rootGroup.remove(rootGroup.children[0]);
+
+    partMeshMap = new Map();
+    interactiveMeshes = [];
+
+    const visibleLoaded = state.systems.filter(s => state.visibleSystems.has(s.id) && loadedGroups.has(s.id));
+    visibleLoaded.forEach(sys => {
+      const group = loadedGroups.get(sys.id);
+      rootGroup.add(group);
+      const mm = group.userData.meshMap || new Map();
+      mm.forEach((meshes, pid) => {
+        partMeshMap.set(pid, meshes);
+        meshes.forEach(m => {
+          m.userData.sysId = sys.id;
+          interactiveMeshes.push(m);
+        });
+      });
+    });
+
+    updateRegionHeaderUI();
+    applyActiveHighlight();
+    renderLayersDrawer();
+    if (!document.getElementById('parts-drawer').classList.contains('hidden')) renderPartsDrawer();
+    if (!keepCamera) frameActiveRegionOrBody();
+  }
+
+  function updateRegionHeaderUI() {
+    const activeSys = getActiveSystem();
+    const visibleLoaded = state.systems.filter(s => state.visibleSystems.has(s.id) && loadedGroups.has(s.id));
+    const regPill = document.getElementById('region-pill');
+    const regPillText = document.getElementById('region-pill-text');
+    const badge = document.getElementById('active-pack-badge');
+    const promptReg = document.getElementById('prompt-region');
+
+    if (state.activeRegionId && state.activeRegionId !== 'all' && activeSys) {
+      const rLabel = getRegionLabel(activeSys.id, state.activeRegionId);
+      const fullLabel = state.activeSubgroup ? `${rLabel} · ${state.activeSubgroup}` : rLabel;
+      const poolLen = getActivePoolParts().length;
+      regPillText.textContent = `${fullLabel} (${poolLen})`;
+      regPill.classList.remove('hidden');
+      badge.textContent = `${rLabel} (${poolLen})`;
+      promptReg.textContent = fullLabel;
+    } else {
+      regPill.classList.add('hidden');
+      if (visibleLoaded.length > 1) {
+        const totalParts = visibleLoaded.reduce((n, s) => n + s.parts.length, 0);
+        badge.textContent = `${visibleLoaded.length} Layers (${totalParts})`;
+        promptReg.textContent = state.quizAllVisible ? `${visibleLoaded.length} Visible Layers` : (activeSys ? activeSys.name : 'Multi-Layer View');
+      } else if (activeSys) {
+        badge.textContent = `${activeSys.short} (${activeSys.parts.length})`;
+        promptReg.textContent = activeSys.name;
+      }
+    }
+  }
+
+  function activateSystemGroup(sys, keepOtherLayers = false) {
+    if (!keepOtherLayers) {
+      state.visibleSystems.clear();
+    }
+    state.visibleSystems.add(sys.id);
+    state.activeSystemId = sys.id;
+    syncVisibleLayers(keepOtherLayers);
+  }
+
+  function frameActiveRegionOrBody() {
+    const box = new THREE.Box3();
+    let hasAny = false;
+    interactiveMeshes.forEach(m => {
+      if (m.visible) {
+        box.expandByObject(m);
+        hasAny = true;
+      }
+    });
+    if (!hasAny) {
+      camCtrl.targetCenter.set(0, 0, 0);
+      camCtrl.targetAzimuth = 0.16;
+      camCtrl.targetPolar = 1.48;
+      camCtrl.targetDistance = 3.8;
+      return;
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const radius = Math.max(size.length() * 0.5, 0.14);
+    camCtrl.targetCenter.copy(center);
+    camCtrl.targetDistance = Math.max(0.45, Math.min(4.2, radius * 2.55));
+    camCtrl.targetAzimuth = 0.28;
+    camCtrl.targetPolar = 1.46;
+  }
+
+  function shortestAngleTarget(current, desired) {
+    let diff = (desired - current) % (Math.PI * 2);
+    if (diff > Math.PI) diff -= Math.PI * 2;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    return current + diff;
+  }
+
+  function isPosteriorPart(part, center) {
+    const name = `${(part && part.name) || ''} ${(part && part.latin) || ''}`.toLowerCase();
+    if (/\b(occipital|vertebra|vertebrae|atlas|axis|c[1-7]|t[1-9]|t1[0-2]|l[1-5]|sacrum|sacral|coccyx|scapula|trapezius|latissimus|glute|erector|rhomboid|infraspinatus|supraspinatus|teres|gastrocnemius|soleus|calcaneus|achilles|posterior|dorsal|spinal cord|cerebellum|triceps|hamstring|biceps femoris|semitendinosus|semimembranosus|popliteal|sural|sciatic|olecranon|spinous|lambdoid|nuchal)\b/.test(name)) {
+      return true;
+    }
+    return center && center.z < -0.025;
+  }
+
+  function focusPartCamera(part, keepAngle = false) {
+    if (!part) return;
+    const meshes = partMeshMap.get(part.id) || [];
+    if (meshes.length === 0) return;
+
+    const box = new THREE.Box3();
+    meshes.forEach(m => box.expandByObject(m));
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const radius = Math.max(size.length() * 0.5, 0.06);
+
+    camCtrl.targetCenter.copy(center);
+    const idealDist = Math.max(0.36, Math.min(2.4, radius * 4.2));
+
+    if (keepAngle) {
+      // Keep the user's exact viewing angle (front, back, side) locked when clicking directly on the 3D body
+      if (camCtrl.targetDistance > Math.max(idealDist * 1.4, 2.2)) {
+        camCtrl.targetDistance = idealDist;
+      }
+      return;
+    }
+
+    camCtrl.targetDistance = idealDist;
+    if (isPosteriorPart(part, center)) {
+      const desiredBack = Math.PI + (center.x > 0 ? -0.32 : 0.32);
+      camCtrl.targetAzimuth = shortestAngleTarget(camCtrl.azimuth, desiredBack);
+    } else {
+      const desiredFront = center.x > 0.10 ? 0.42 : (center.x < -0.10 ? -0.42 : 0.24);
+      camCtrl.targetAzimuth = shortestAngleTarget(camCtrl.azimuth, desiredFront);
+    }
+    camCtrl.targetPolar = 1.44;
+  }
+
+  function getXRayVariant(origMat) {
+    if (!origMat) return origMat;
+    if (Array.isArray(origMat)) return origMat.map(getXRayVariant);
+    if (xrayMatCache.has(origMat)) return xrayMatCache.get(origMat);
+    const cloned = origMat.clone();
+    cloned.transparent = true;
+    cloned.opacity = 0.14;
+    cloned.depthWrite = false;
+    xrayMatCache.set(origMat, cloned);
+    return cloned;
+  }
+
+  function getDimmedVariant(origMat) {
+    if (!origMat) return origMat;
+    if (Array.isArray(origMat)) return origMat.map(getDimmedVariant);
+    if (dimMatCache.has(origMat)) return dimMatCache.get(origMat);
+    const cloned = origMat.clone();
+    if (cloned.color) {
+      const hsl = {};
+      cloned.color.getHSL(hsl);
+      // Subtly desaturate and mute surrounding structures so the active highlight pops sharply
+      cloned.color.setHSL(hsl.h, hsl.s * 0.32, Math.max(0.18, Math.min(0.56, hsl.l * 0.65)));
+    }
+    if (cloned.emissive) cloned.emissiveIntensity = 0;
+    dimMatCache.set(origMat, cloned);
+    return cloned;
+  }
+
+  function getOpacityVariant(mesh, origMat, alpha) {
+    if (!origMat) return origMat;
+    if (Array.isArray(origMat)) {
+      if (!mesh.userData.opacityMat || !Array.isArray(mesh.userData.opacityMat)) {
+        mesh.userData.opacityMat = origMat.map(m => m.clone());
+      }
+      mesh.userData.opacityMat.forEach(cm => {
+        cm.transparent = true;
+        cm.opacity = alpha;
+        cm.depthWrite = alpha > 0.72;
+      });
+      return mesh.userData.opacityMat;
+    }
+    if (!mesh.userData.opacityMat || Array.isArray(mesh.userData.opacityMat)) {
+      mesh.userData.opacityMat = origMat.clone();
+    }
+    const cm = mesh.userData.opacityMat;
+    cm.transparent = true;
+    cm.opacity = alpha;
+    cm.depthWrite = alpha > 0.72;
+    return cm;
+  }
+
+  function applyXRayToScene() {
+    const activeId = state.currentPart ? state.currentPart.id : null;
+    partMeshMap.forEach((meshes, id) => {
+      if (id === activeId) return;
+      meshes.forEach(m => {
+        const pOp = state.partOpacity && state.partOpacity[m.userData.partId] !== undefined ? state.partOpacity[m.userData.partId] : 1;
+        const gOp = state.subgroupOpacity && state.subgroupOpacity[m.userData.subgroup] !== undefined ? state.subgroupOpacity[m.userData.subgroup] : 1;
+        const effOp = pOp * gOp;
+        const allowed = isMeshAllowedByRegion(m);
+        m.visible = allowed && effOp > 0.02;
+        if (!m.visible) return;
+        const orig = m.userData.origMaterial;
+        if (!orig) return;
+        const layerGhosted = state.ghostSystems.has(m.userData.sysId);
+        if (state.xray || layerGhosted) {
+          m.material = getXRayVariant(orig);
+        } else if (effOp < 0.99) {
+          m.material = getOpacityVariant(m, orig, effOp);
+        } else {
+          m.material = orig;
+        }
+      });
+    });
+  }
+
+  function applyActiveHighlight() {
+    restoreHighlightedMaterials();
+    applyXRayToScene();
+    const activeId = state.currentPart ? state.currentPart.id : null;
+    if (!activeId) return;
+    const meshes = partMeshMap.get(activeId) || [];
+    if (meshes.length === 0) return;
+
+    rootGroup.updateMatrixWorld(true);
+    const pal = getHighlightPalette(activeId, state.currentPart.sysId || state.activeSystemId);
+
+    for (const m of meshes) {
+      m.visible = true;
+      const origMat = m.userData.origMaterial || m.material;
+
+      // Solid, sculpted light orange / violet highlight that preserves 3D depth
+      const hiMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(pal.color).convertSRGBToLinear(),
+        emissive: new THREE.Color(pal.emissive).convertSRGBToLinear(),
+        emissiveIntensity: 0.28,
+        roughness: 0.52,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      });
+      m.material = Array.isArray(origMat) ? origMat.map(() => hiMat) : hiMat;
+      highlightedEntries.push({ mesh: m, origMat, hiMat });
+
+      // Subtle see-through glow overlay so even deep/internal structures shine through overlying tissue
+      if (highlightOverlayGroup && m.geometry) {
+        const overlayMat = new THREE.MeshBasicMaterial({
+          color: pal.overlay,
+          transparent: true,
+          opacity: 0.34,
+          depthTest: false,
+          depthWrite: false,
+          toneMapped: false,
+          side: THREE.DoubleSide
+        });
+        const overlayMesh = new THREE.Mesh(m.geometry, overlayMat);
+        overlayMesh.matrixAutoUpdate = false;
+        overlayMesh.matrix.copy(m.matrixWorld);
+        overlayMesh.renderOrder = 999;
+        highlightOverlayGroup.add(overlayMesh);
+      }
+    }
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const t = clock.getElapsedTime();
+
+    if (state.autoRotate && !camCtrl.isDragging) {
+      camCtrl.targetAzimuth += 0.0045;
+    }
+
+    const damp = 0.095;
+    camCtrl.azimuth += (camCtrl.targetAzimuth - camCtrl.azimuth) * damp;
+    camCtrl.polar += (camCtrl.targetPolar - camCtrl.polar) * damp;
+    camCtrl.distance += (camCtrl.targetDistance - camCtrl.distance) * damp;
+    camCtrl.currentCenter.lerp(camCtrl.targetCenter, damp);
+
+    const sinP = Math.sin(camCtrl.polar);
+    camera.position.set(
+      camCtrl.currentCenter.x + camCtrl.distance * sinP * Math.sin(camCtrl.azimuth),
+      camCtrl.currentCenter.y + camCtrl.distance * Math.cos(camCtrl.polar),
+      camCtrl.currentCenter.z + camCtrl.distance * sinP * Math.cos(camCtrl.azimuth)
+    );
+    camera.lookAt(camCtrl.currentCenter);
+
+    // Camera-relative sculpted 3-point studio lighting + tight dynamic shadow frustum
+    if (window._studioLights) {
+      const { key, fill, rim } = window._studioLights;
+      const toCam = new THREE.Vector3().subVectors(camera.position, camCtrl.currentCenter).normalize();
+      const worldUp = new THREE.Vector3(0, 1, 0);
+      const right = new THREE.Vector3().crossVectors(worldUp, toCam).normalize();
+      const up = new THREE.Vector3().crossVectors(toCam, right).normalize();
+      const lDist = Math.max(1.2, camCtrl.distance * 2.2);
+
+      // Raking key light from viewer's upper-left-front casts crisp orbital & suture shadows
+      key.position.copy(camCtrl.currentCenter)
+        .addScaledVector(toCam, lDist * 0.95)
+        .addScaledVector(right, -lDist * 0.72)
+        .addScaledVector(up, lDist * 0.82);
+      key.target.position.copy(camCtrl.currentCenter);
+      key.target.updateMatrixWorld();
+
+      const frustum = Math.max(0.24, camCtrl.distance * 0.52);
+      if (Math.abs(key.shadow.camera.right - frustum) > 0.02) {
+        key.shadow.camera.left = -frustum;
+        key.shadow.camera.right = frustum;
+        key.shadow.camera.top = frustum;
+        key.shadow.camera.bottom = -frustum;
+        key.shadow.camera.near = Math.max(0.05, lDist * 0.15);
+        key.shadow.camera.far = lDist * 3.5;
+        key.shadow.camera.updateProjectionMatrix();
+      }
+
+      fill.position.copy(camCtrl.currentCenter)
+        .addScaledVector(toCam, lDist * 0.4)
+        .addScaledVector(right, lDist * 1.1)
+        .addScaledVector(up, -lDist * 0.35);
+
+      rim.position.copy(camCtrl.currentCenter)
+        .addScaledVector(toCam, -lDist * 1.1)
+        .addScaledVector(right, lDist * 0.4)
+        .addScaledVector(up, lDist * 0.75);
+    }
+
+    // Subtle living pulse on the highlighted structure while keeping solid sculpted shading
+    if (highlightedEntries.length > 0) {
+      const pulse = 0.22 + 0.12 * Math.sin(t * 3.8);
+      for (const entry of highlightedEntries) {
+        if (entry.hiMat) entry.hiMat.emissiveIntensity = pulse;
+      }
+      if (highlightOverlayGroup) {
+        const ovOpacity = 0.26 + 0.14 * Math.sin(t * 4.2);
+        for (const child of highlightOverlayGroup.children) {
+          if (child.material) child.material.opacity = ovOpacity;
+        }
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  function panCameraByPixels(dx, dy) {
+    const panSpeed = Math.max(0.0018, camCtrl.distance * 0.0024);
+    const right = new THREE.Vector3(Math.cos(camCtrl.azimuth), 0, -Math.sin(camCtrl.azimuth));
+    camCtrl.targetCenter.addScaledVector(right, -dx * panSpeed);
+    camCtrl.targetCenter.y += dy * panSpeed;
+    camCtrl.targetCenter.x = Math.max(-1.2, Math.min(1.2, camCtrl.targetCenter.x));
+    camCtrl.targetCenter.y = Math.max(-1.5, Math.min(1.5, camCtrl.targetCenter.y));
+    camCtrl.targetCenter.z = Math.max(-1.2, Math.min(1.2, camCtrl.targetCenter.z));
+  }
+
+  function bindPointerControls(el) {
+    el.addEventListener('contextmenu', e => e.preventDefault());
+
+    el.addEventListener('pointerdown', (e) => {
+      camCtrl.isDragging = true;
+      // Right-click / Middle-click / Shift+drag does free 3D tilt + sideways pan;
+      // Left-click seamlessly combines horizontal 360° rotate + vertical drag-scroll up & down the body!
+      camCtrl.isPanning = (e.button === 2 || e.button === 1 || e.shiftKey);
+      camCtrl.prevX = e.clientX;
+      camCtrl.prevY = e.clientY;
+      camCtrl.dragDist = 0;
+      el.style.cursor = 'grabbing';
+      el.setPointerCapture(e.pointerId);
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      if (!camCtrl.isDragging) return;
+      const dx = e.clientX - camCtrl.prevX;
+      const dy = e.clientY - camCtrl.prevY;
+      camCtrl.dragDist += Math.hypot(dx, dy);
+      camCtrl.prevX = e.clientX;
+      camCtrl.prevY = e.clientY;
+
+      if (camCtrl.isPanning) {
+        // Right-click / Shift-drag: free vertical tilt (look from top/bottom) + sideways pan
+        camCtrl.targetPolar = Math.max(0.15, Math.min(Math.PI - 0.15, camCtrl.targetPolar - dy * 0.0075));
+        panCameraByPixels(dx, 0);
+      } else {
+        // Left-click drag: horizontal rotates 360° AND vertical glides straight up & down the body!
+        camCtrl.targetAzimuth -= dx * 0.0075;
+        panCameraByPixels(0, dy);
+      }
+    });
+
+    const endDrag = (e) => {
+      if (!camCtrl.isDragging) return;
+      camCtrl.isDragging = false;
+      camCtrl.isPanning = false;
+      el.style.cursor = '';
+      if (camCtrl.dragDist < 6) handleCanvasTap(e.clientX, e.clientY);
+    };
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.shiftKey) {
+        panCameraByPixels(0, -e.deltaY * 0.45);
+      } else {
+        const factor = 1 + e.deltaY * 0.0012;
+        camCtrl.targetDistance = Math.max(0.18, Math.min(6.5, camCtrl.targetDistance * factor));
+      }
+    }, { passive: false });
+
+    el.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        camCtrl.pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        camCtrl.pinchMidX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+        camCtrl.pinchMidY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+      }
+    }, { passive: true });
+
+    el.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && camCtrl.pinchDist > 0) {
+        const d = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+        const factor = camCtrl.pinchDist / Math.max(1, d);
+        camCtrl.targetDistance = Math.max(0.18, Math.min(6.5, camCtrl.targetDistance * factor));
+        panCameraByPixels(midX - camCtrl.pinchMidX, midY - camCtrl.pinchMidY);
+        camCtrl.pinchDist = d;
+        camCtrl.pinchMidX = midX;
+        camCtrl.pinchMidY = midY;
+      }
+    }, { passive: true });
+  }
+
+  function handleCanvasTap(clientX, clientY) {
+    // Allow clicking directly on any 3D structure to highlight it in Free View AND Play mode
+    if (state.mode !== 'explore' && state.mode !== 'play') return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(interactiveMeshes, false);
+    const hit = hits.find(h => h.object.visible);
+    if (hit) {
+      const partId = hit.object.userData.partId;
+      let foundPart = null, foundSys = null;
+      for (const s of state.systems) {
+        if (!state.visibleSystems.has(s.id)) continue;
+        const p = s.parts.find(x => x.id === partId);
+        if (p) { foundPart = p; foundSys = s; break; }
+      }
+      if (foundPart) {
+        if (state.mode === 'explore') {
+          selectExplorePart(foundPart, foundSys, true);
+        } else {
+          state.currentPart = foundPart;
+          state.hintLevel = 0;
+          hideHintBox();
+          resetAnswerBarState();
+          updateSideBadge(foundPart);
+          sfx.tick();
+          applyActiveHighlight();
+          focusPartCamera(foundPart, true);
+          const input = document.getElementById('answer-input');
+          if (input) input.focus();
+        }
+      }
+    }
+  }
+
+  function selectExplorePart(part, sys, keepAngle = false) {
+    state.currentPart = part;
+    sfx.tick();
+    applyActiveHighlight();
+    focusPartCamera(part, keepAngle);
+    renderExploreCard(part, sys);
+  }
+
+  // =========================================================================
+  // 5. FUZZY MATCHING & SPACED REPETITION (SM-2) ENGINE
+  // =========================================================================
+  function normalizeStr(s) {
+    return (s || '').toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\b(the|left|right|bone|bones|muscle|of)\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function levenshtein(a, b) {
+    const m = a.length, n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+    for (let j = 1; j <= n; j++) dp[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        dp[i][j] = Math.min(
+          dp[i - 1][j] + 1,
+          dp[i][j - 1] + 1,
+          dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+        );
+      }
+    }
+    return dp[m][n];
+  }
+
+  function checkAnswerMatch(input, part) {
+    const raw = input.trim().toLowerCase();
+    const norm = normalizeStr(input);
+    if (!raw) return { ok: false };
+
+    const candidates = [part.name, part.latin, ...(part.aliases || [])].filter(Boolean);
+    for (const c of candidates) {
+      const cRaw = c.toLowerCase().trim();
+      const cNorm = normalizeStr(c);
+      if (raw === cRaw || (norm && cNorm && norm === cNorm)) {
+        return { ok: true, exact: true };
+      }
+    }
+    for (const c of candidates) {
+      const cNorm = normalizeStr(c);
+      if (!cNorm || !norm) continue;
+      const dist = levenshtein(norm, cNorm);
+      const maxDist = cNorm.length >= 11 ? 2 : (cNorm.length >= 5 ? 1 : 0);
+      if (dist <= maxDist) return { ok: true, exact: false };
+    }
+    return { ok: false };
+  }
+
+  const SRS_INTERVALS_MIN = [2, 10, 60 * 24, 60 * 24 * 3, 60 * 24 * 7, 60 * 24 * 18, 60 * 24 * 45];
+
+  function formatInterval(mins) {
+    if (mins < 60) return `${mins}m`;
+    if (mins < 60 * 24) return `${Math.round(mins / 60)}h`;
+    return `${Math.round(mins / (60 * 24))}d`;
+  }
+
+  function recordSRSResult(part, outcome) {
+    const now = Date.now();
+    const prev = state.srs[part.id] || {
+      box: 0, intervalMin: 0, nextDue: 0, lapses: 0, missed: false,
+      name: part.name, latin: part.latin || '', sysId: part.sysId || state.activeSystemId
+    };
+    prev.name = part.name;
+    prev.latin = part.latin || prev.latin;
+    prev.sysId = part.sysId || prev.sysId || state.activeSystemId;
+    prev.lastSeen = now;
+
+    if (outcome === 'hit') {
+      prev.box = Math.min(SRS_INTERVALS_MIN.length - 1, (prev.box || 0) + 1);
+      prev.intervalMin = SRS_INTERVALS_MIN[prev.box];
+      prev.nextDue = now + prev.intervalMin * 60 * 1000;
+      prev.missed = false;
+      state.mastered[part.id] = true;
+    } else if (outcome === 'hint') {
+      prev.box = Math.max(1, prev.box || 1);
+      prev.intervalMin = SRS_INTERVALS_MIN[1];
+      prev.nextDue = now + prev.intervalMin * 60 * 1000;
+    } else {
+      prev.box = 0;
+      prev.lapses = (prev.lapses || 0) + 1;
+      prev.missed = true;
+      prev.intervalMin = SRS_INTERVALS_MIN[0];
+      prev.nextDue = now + prev.intervalMin * 60 * 1000;
+    }
+    state.srs[part.id] = prev;
+    saveStorage();
+    return prev;
+  }
+
+  function getDueAndMissedEntries() {
+    const now = Date.now();
+    return Object.entries(state.srs)
+      .map(([id, rec]) => ({ id, ...rec }))
+      .filter(r => r.missed || (r.nextDue && r.nextDue <= now))
+      .sort((a, b) => {
+        if (a.missed !== b.missed) return a.missed ? -1 : 1;
+        return (a.nextDue || 0) - (b.nextDue || 0);
+      });
+  }
+
+  function getActivePoolParts() {
+    let base = [];
+    if (state.quizAllVisible) {
+      state.systems.forEach(s => {
+        if (state.visibleSystems.has(s.id) && s.parts.length) base.push(...s.parts);
+      });
+    } else {
+      const sys = getActiveSystem();
+      if (sys && sys.parts) base = [...sys.parts];
+    }
+
+    if (state.activeRegionId && state.activeRegionId !== 'all') {
+      const regParts = base.filter(p => p.region === state.activeRegionId);
+      if (regParts.length > 0) base = regParts;
+    }
+    if (state.isolatedSubgroups && state.isolatedSubgroups.size > 0) {
+      const isoParts = base.filter(p => state.isolatedSubgroups.has(p.subgroup));
+      if (isoParts.length > 0) base = isoParts;
+    } else if (state.activeSubgroup) {
+      const subParts = base.filter(p => p.subgroup === state.activeSubgroup);
+      if (subParts.length > 0) base = subParts;
+    }
+
+    const q = state.filterText.trim().toLowerCase();
+    if (!state.showFascia && !q.includes('fascia')) {
+      const nonFascia = base.filter(p => !p.isFascia);
+      if (nonFascia.length > 0) base = nonFascia;
+    }
+    if (!q) return base;
+    const matches = base.filter(p =>
+      p.name.toLowerCase().includes(q) ||
+      (p.latin && p.latin.toLowerCase().includes(q)) ||
+      (p.clue && p.clue.toLowerCase().includes(q))
+    );
+    return matches.length > 0 ? matches : base;
+  }
+
+  function buildQueue() {
+    const now = Date.now();
+    const filtered = getActivePoolParts();
+    const due = [];
+    const unseen = [];
+    const later = [];
+
+    filtered.forEach(p => {
+      const rec = state.srs[p.id];
+      if (!rec) unseen.push(p);
+      else if (rec.missed || rec.nextDue <= now) due.push(p);
+      else later.push(p);
+    });
+
+    const shuffle = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    };
+
+    due.sort((a, b) => ((state.srs[a.id]?.nextDue || 0) - (state.srs[b.id]?.nextDue || 0)));
+    later.sort((a, b) => ((state.srs[a.id]?.nextDue || 0) - (state.srs[b.id]?.nextDue || 0)));
+    return [...due, ...shuffle(unseen), ...later];
+  }
+
+  function resetAnswerBarState() {
+    state.isRevealed = false;
+    const input = document.getElementById('answer-input');
+    if (input) {
+      input.value = '';
+      input.readOnly = false;
+      input.classList.remove('border-amber-400/70', 'text-amber-300');
+      input.style.color = 'var(--text-primary)';
+    }
+    const btn = document.getElementById('btn-submit-answer');
+    if (btn) {
+      btn.textContent = 'Check';
+      btn.className = 'px-4 sm:px-5 py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-400 hover:to-rose-400 text-white font-bold text-sm sm:text-base shadow-lg shadow-orange-500/20 active:scale-95 transition-all shrink-0';
+    }
+  }
+
+  async function pickNextPart() {
+    state.hintLevel = 0;
+    hideHintBox();
+    resetAnswerBarState();
+    const input = document.getElementById('answer-input');
+
+    if (state.mode === 'review') {
+      const dueEntries = getDueAndMissedEntries();
+      document.getElementById('review-remaining').textContent = `${dueEntries.length} left`;
+      if (dueEntries.length === 0) {
+        sfx.fanfare();
+        showFeedback('All missed & due structures reviewed!', 'success');
+        setMode('play');
+        pickNextPart();
+        return;
+      }
+      const nextRec = dueEntries[0];
+      const sys = state.systems.find(s => s.id === nextRec.sysId) || getActiveSystem();
+      if (sys && (!sys.loaded || !state.visibleSystems.has(sys.id))) {
+        state.activeRegionId = 'all';
+        state.activeSubgroup = '';
+        await loadSystemGLB(sys, false);
+      }
+      const part = sys && sys.parts.find(p => p.id === nextRec.id);
+      if (!part) {
+        delete state.srs[nextRec.id];
+        saveStorage();
+        pickNextPart();
+        return;
+      }
+      state.currentPart = part;
+      updateSideBadge(part);
+      document.getElementById('prompt-region').textContent = `${sys.name} · Review`;
+      applyActiveHighlight();
+      focusPartCamera(part);
+      updateStatsHUD();
+      input.focus();
+      return;
+    }
+
+    if (state.mode === 'daily') {
+      if (state.dailyIdx >= state.dailyList.length) {
+        finishDailyChallenge();
+        return;
+      }
+      const part = state.dailyList[state.dailyIdx];
+      state.currentPart = part;
+      document.getElementById('daily-counter').textContent = `${state.dailyIdx + 1} / ${state.dailyList.length}`;
+      updateSideBadge(part);
+      applyActiveHighlight();
+      focusPartCamera(part);
+      input.focus();
+      return;
+    }
+
+    const pool = getActivePoolParts();
+    if (!pool.length) return;
+    if (state.queue.length === 0) state.queue = buildQueue();
+    state.currentPart = state.queue.shift();
+    updateSideBadge(state.currentPart);
+    applyActiveHighlight();
+    focusPartCamera(state.currentPart);
+    updateStatsHUD();
+    input.focus();
+  }
+
+  function updateSideBadge(part) {
+    const badge = document.getElementById('prompt-side');
+    if (part && part.side) {
+      badge.textContent = part.side;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  function showFeedback(text, type = 'success') {
+    const slot = document.getElementById('feedback-slot');
+    slot.innerHTML = '';
+    const el = document.createElement('div');
+    const cls = type === 'success'
+      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35'
+      : type === 'warn'
+        ? 'bg-amber-500/20 text-amber-300 border-amber-400/35'
+        : 'bg-rose-500/20 text-rose-300 border-rose-400/35';
+    el.className = `float-badge px-3.5 py-1 rounded-full text-xs font-bold border ${cls} backdrop-blur-md`;
+    el.textContent = text;
+    slot.appendChild(el);
+  }
+
+  function triggerCardAnim(cls) {
+    const card = document.getElementById('input-card');
+    card.classList.remove('animate-shake', 'animate-success');
+    void card.offsetWidth;
+    card.classList.add(cls);
+  }
+
+  function handleAnswerSubmit(e) {
+    e.preventDefault();
+    if (!state.currentPart || state.mode === 'explore') return;
+    // If the answer was revealed inside the input bar, Enter / Next advances cleanly
+    if (state.isRevealed) {
+      pickNextPart();
+      return;
+    }
+    const input = document.getElementById('answer-input');
+    const val = input.value.trim();
+    if (!val) return;
+
+    state.attempts++;
+    const res = checkAnswerMatch(val, state.currentPart);
+    if (res.ok) {
+      state.hits++;
+      state.streak++;
+      if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+      const srsRec = recordSRSResult(state.currentPart, state.hintLevel === 0 ? 'hit' : 'hint');
+      sfx.correct(state.streak);
+      triggerCardAnim('animate-success');
+
+      const nextLbl = formatInterval(srsRec.intervalMin);
+      const msg = res.exact
+        ? `✓ ${state.currentPart.name} · next ${nextLbl}${state.streak >= 3 ? ` · ${state.streak}🔥` : ''}`
+        : `✓ Close! ${state.currentPart.name} · next ${nextLbl}`;
+      showFeedback(msg, 'success');
+
+      if (state.mode === 'daily') {
+        state.dailyResults.push(state.hintLevel > 0 ? 'hint' : 'hit');
+        state.dailyIdx++;
+      }
+      updateStatsHUD();
+      setTimeout(pickNextPart, 550);
+    } else {
+      state.streak = 0;
+      sfx.wrong();
+      triggerCardAnim('animate-shake');
+      showFeedback('Not quite — try again or press Tab for a hint', 'error');
+      updateStatsHUD();
+      input.select();
+    }
+  }
+
+  function showNextHint() {
+    if (!state.currentPart || state.mode === 'explore' || state.isRevealed) return;
+    const name = state.currentPart.name || '';
+    const totalLetters = name.replace(/[^a-zA-Z0-9]/g, '').length;
+    if (state.hintLevel < totalLetters) state.hintLevel++;
+    sfx.hint();
+
+    const box = document.getElementById('hint-box');
+    const maskEl = document.getElementById('hint-mask');
+    const latinEl = document.getElementById('hint-latin');
+    const clueEl = document.getElementById('hint-clue');
+    box.classList.remove('hidden');
+
+    // Reveal letters progressively one by one until the entire name is visible
+    let revealedCount = 0;
+    const chars = [];
+    for (let i = 0; i < name.length; i++) {
+      const ch = name[i];
+      if (/[a-zA-Z0-9]/.test(ch)) {
+        if (revealedCount < state.hintLevel) {
+          chars.push(ch);
+        } else {
+          chars.push('_');
+        }
+        revealedCount++;
+      } else if (ch === ' ') {
+        chars.push('   ');
+      } else {
+        chars.push(ch);
+      }
+    }
+    maskEl.textContent = state.hintLevel >= totalLetters ? name : chars.join(' ').replace(/\s{4,}/g, '   ');
+
+    // Show Latin name & anatomical definition starting on hint 2 (or immediately for 1-char names)
+    if (state.hintLevel >= 2 || totalLetters <= 1) {
+      if (state.currentPart.latin) {
+        latinEl.textContent = `Latin: ${state.currentPart.latin}`;
+        latinEl.classList.remove('hidden');
+      } else {
+        latinEl.classList.add('hidden');
+      }
+      clueEl.textContent = state.currentPart.clue || '';
+      clueEl.classList.toggle('hidden', !state.currentPart.clue);
+    } else {
+      latinEl.classList.add('hidden');
+      clueEl.classList.add('hidden');
+    }
+    document.getElementById('answer-input').focus();
+  }
+
+  function revealAndAdvance() {
+    if (!state.currentPart || state.mode === 'explore') return;
+    // Pressing Reveal/Esc a second time while already revealed moves to the next structure
+    if (state.isRevealed) {
+      pickNextPart();
+      return;
+    }
+
+    state.isRevealed = true;
+    state.streak = 0;
+    state.attempts++;
+    recordSRSResult(state.currentPart, 'miss');
+    sfx.wrong();
+
+    // Display the answer directly inside the typing bar so it stays visible until you click Next or press Enter
+    const input = document.getElementById('answer-input');
+    if (input) {
+      input.value = state.currentPart.name;
+      input.readOnly = true;
+      input.classList.add('border-amber-400/70', 'text-amber-300');
+      input.style.color = '#fbbf24';
+      input.focus();
+    }
+    const btn = document.getElementById('btn-submit-answer');
+    if (btn) {
+      btn.textContent = 'Next →';
+      btn.className = 'px-4 sm:px-5 py-3 sm:py-3.5 rounded-2xl bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-400 hover:to-cyan-400 text-white font-bold text-sm sm:text-base shadow-lg shadow-blue-500/25 active:scale-95 transition-all shrink-0';
+    }
+
+    // Also show Latin name & anatomical definition above the bar while revealed
+    const box = document.getElementById('hint-box');
+    const maskEl = document.getElementById('hint-mask');
+    const latinEl = document.getElementById('hint-latin');
+    const clueEl = document.getElementById('hint-clue');
+    if (box) {
+      box.classList.remove('hidden');
+      maskEl.textContent = 'Added to Review · Press Enter or click Next →';
+      if (state.currentPart.latin) {
+        latinEl.textContent = `Latin: ${state.currentPart.latin}`;
+        latinEl.classList.remove('hidden');
+      } else {
+        latinEl.classList.add('hidden');
+      }
+      clueEl.textContent = state.currentPart.clue || '';
+      clueEl.classList.toggle('hidden', !state.currentPart.clue);
+    }
+
+    if (state.mode === 'daily') {
+      state.dailyResults.push('skip');
+      state.dailyIdx++;
+    } else if (state.mode === 'play') {
+      state.queue.splice(Math.min(2, state.queue.length), 0, state.currentPart);
+    }
+    updateStatsHUD();
+  }
+
+  function hideHintBox() {
+    document.getElementById('hint-box').classList.add('hidden');
+    document.getElementById('hint-latin').classList.add('hidden');
+    document.getElementById('hint-clue').classList.add('hidden');
+  }
+
+  // =========================================================================
+  // 6. DAILY CHALLENGE
+  // =========================================================================
+  function seededRandom(seed) {
+    const x = Math.sin(seed) * 10000;
+    return x - Math.floor(x);
+  }
+
+  function startDailyChallenge() {
+    const pool = getActivePoolParts();
+    if (!pool.length) return;
+    const today = new Date();
+    const dateSeed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(seededRandom(dateSeed + i * 31) * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    state.dailyList = copy.slice(0, Math.min(10, copy.length));
+    state.dailyIdx = 0;
+    state.dailyResults = [];
+    state.dailyStartTime = Date.now();
+    state.streak = 0;
+
+    if (state.dailyTimerInterval) clearInterval(state.dailyTimerInterval);
+    state.dailyTimerInterval = setInterval(() => {
+      const sec = Math.floor((Date.now() - state.dailyStartTime) / 1000);
+      document.getElementById('daily-timer').textContent =
+        `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+    }, 500);
+
+    setMode('daily');
+    pickNextPart();
+  }
+
+  function finishDailyChallenge() {
+    if (state.dailyTimerInterval) clearInterval(state.dailyTimerInterval);
+    sfx.fanfare();
+    const elapsedSec = Math.max(1, Math.floor((Date.now() - state.dailyStartTime) / 1000));
+    const solved = state.dailyResults.filter(r => r !== 'skip').length;
+    const acc = Math.round((solved / Math.max(1, state.dailyResults.length)) * 100);
+    const grid = state.dailyResults.map(r => r === 'hit' ? '🟩' : r === 'hint' ? '🟨' : '🟥').join('');
+
+    document.getElementById('sum-score').textContent = `${solved}/${state.dailyResults.length}`;
+    document.getElementById('sum-accuracy').textContent = `${acc}%`;
+    document.getElementById('sum-time').textContent =
+      `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`;
+    document.getElementById('sum-grid').textContent = grid;
+    document.getElementById('summary-modal').classList.remove('hidden');
+  }
+
+  // =========================================================================
+  // 7. LOCAL .GLB / .GLTF IMPORTER
+  // =========================================================================
+  function handleGLBFile(file) {
+    const statusEl = document.getElementById('import-status');
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = `Parsing "${file.name}"...`;
+
+    if (!gltfLoader) {
+      statusEl.textContent = '3D loader unavailable.';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      gltfLoader.parse(ev.target.result, '', (gltf) => {
+        const sysId = 'custom_' + Date.now();
+        const sysName = file.name.replace(/\.(glb|gltf)$/i, '');
+        const { group, parts } = extractPartsFromGLTF(gltf.scene, sysId, sysName);
+        if (parts.length === 0) {
+          statusEl.textContent = 'No named 3D meshes found in this file.';
+          return;
+        }
+        const sys = {
+          id: sysId, name: sysName, short: 'Custom', icon: 'box', accent: '#22d3ee',
+          desc: `Local file (${parts.length} structures)`, count: parts.length, loaded: true, parts
+        };
+        state.systems.unshift(sys);
+        loadedGroups.set(sysId, group);
+        state.activeRegionId = 'all';
+        state.activeSubgroup = '';
+        activateSystemGroup(sys);
+        document.getElementById('import-modal').classList.add('hidden');
+        setMode('play');
+        state.queue = [];
+        pickNextPart();
+        showFeedback(`Loaded ${parts.length} structures from ${file.name}!`, 'success');
+      }, () => {
+        statusEl.textContent = 'Could not parse this file. Make sure it is a valid .glb or .gltf model.';
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  // =========================================================================
+  // 8. UI RENDERING: REGIONS MODAL, ANATOMAX SUB-PARTS DRAWER & LAYERS
+  // =========================================================================
+  function updateStatsHUD() {
+    const pool = getActivePoolParts();
+    const masteredCount = pool.filter(p => state.mastered[p.id]).length;
+    document.getElementById('stat-streak').textContent = String(state.streak);
+    document.getElementById('stat-progress').textContent = `${masteredCount} / ${pool.length}`;
+    const acc = state.attempts > 0 ? Math.round((state.hits / state.attempts) * 100) : 100;
+    document.getElementById('stat-accuracy').textContent = `${acc}%`;
+
+    const dueCount = getDueAndMissedEntries().length;
+    document.getElementById('stat-due').textContent = `${dueCount} due`;
+    const revBadge = document.getElementById('review-count-badge');
+    revBadge.textContent = String(dueCount);
+    revBadge.classList.toggle('hidden', dueCount === 0);
+  }
+
+  async function selectSystemAndRegion(sys, regionId = 'all', openPartsAfter = false, startMode = 'play') {
+    document.getElementById('topics-modal').classList.add('hidden');
+    state.activeRegionId = regionId;
+    state.activeSubgroup = '';
+    state.queue = [];
+    const ok = await loadSystemGLB(sys, false);
+    if (!ok) return;
+
+    syncVisibleLayers(false);
+    updateStatsHUD();
+
+    if (openPartsAfter) {
+      setMode('explore');
+      const pool = getActivePoolParts();
+      if (pool.length > 0) selectExplorePart(pool[0], sys);
+      renderPartsDrawer();
+      document.getElementById('parts-drawer').classList.remove('hidden');
+    } else {
+      setMode(startMode);
+      pickNextPart();
+    }
+  }
+
+  function focusPartsGroupIn3D(items, groupName) {
+    if (!items || items.length === 0) return;
+    restoreHighlightedMaterials();
+    state.currentPart = null;
+    applyXRayToScene();
+
+    const box = new THREE.Box3();
+    const targetMeshes = [];
+    items.forEach(part => {
+      const meshes = partMeshMap.get(part.id) || [];
+      meshes.forEach(m => {
+        m.visible = true;
+        box.expandByObject(m);
+        targetMeshes.push(m);
+      });
+    });
+
+    if (targetMeshes.length === 0 || box.isEmpty()) return;
+
+    // Highlight the entire clicked group in royal blue so its 3D location is unmistakable
+    rootGroup.updateMatrixWorld(true);
+    const pal = getHighlightPalette(`group::${groupName}`, state.activeSystemId);
+    const targetSet = new Set(targetMeshes);
+    partMeshMap.forEach((meshes) => {
+      meshes.forEach(m => {
+        if (!targetSet.has(m)) {
+          const orig = m.userData.origMaterial;
+          if (!orig) return;
+          const layerGhosted = state.ghostSystems.has(m.userData.sysId);
+          m.material = (state.xray || layerGhosted) ? getXRayVariant(orig) : orig;
+        }
+      });
+    });
+
+    for (const m of targetMeshes) {
+      const origMat = m.userData.origMaterial || m.material;
+      const hiMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(pal.color).convertSRGBToLinear(),
+        emissive: new THREE.Color(pal.emissive).convertSRGBToLinear(),
+        emissiveIntensity: 0.28,
+        roughness: 0.52,
+        metalness: 0.02,
+        side: THREE.DoubleSide
+      });
+      m.material = Array.isArray(origMat) ? origMat.map(() => hiMat) : hiMat;
+      highlightedEntries.push({ mesh: m, origMat, hiMat });
+      if (highlightOverlayGroup && m.geometry) {
+        const overlayMat = new THREE.MeshBasicMaterial({
+          color: pal.overlay,
+          transparent: true,
+          opacity: 0.34,
+          depthTest: false,
+          depthWrite: false,
+          toneMapped: false,
+          side: THREE.DoubleSide
+        });
+        const overlayMesh = new THREE.Mesh(m.geometry, overlayMat);
+        overlayMesh.matrixAutoUpdate = false;
+        overlayMesh.matrix.copy(m.matrixWorld);
+        overlayMesh.renderOrder = 999;
+        highlightOverlayGroup.add(overlayMesh);
+      }
+    }
+
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const radius = Math.max(size.length() * 0.5, 0.08);
+    camCtrl.targetCenter.copy(center);
+    camCtrl.targetDistance = Math.max(0.42, Math.min(2.8, radius * 3.1));
+
+    const fakePart = { name: groupName || '', latin: '' };
+    if (isPosteriorPart(fakePart, center)) {
+      camCtrl.targetAzimuth = shortestAngleTarget(camCtrl.azimuth, Math.PI + (center.x > 0 ? -0.32 : 0.32));
+    } else {
+      camCtrl.targetAzimuth = shortestAngleTarget(camCtrl.azimuth, center.x > 0.12 ? 0.38 : (center.x < -0.12 ? -0.38 : 0.22));
+    }
+    camCtrl.targetPolar = 1.44;
+    sfx.tick();
+  }
+
+  function renderPartsDrawer() {
+    const body = document.getElementById('parts-drawer-body');
+    const prevScroll = body.scrollTop;
+    const titleEl = document.getElementById('parts-drawer-title');
+    const subEl = document.getElementById('parts-drawer-sub');
+    const q = (document.getElementById('parts-drawer-search').value || '').trim().toLowerCase();
+
+    const activeSys = getActiveSystem();
+    if (!activeSys) return;
+
+    const rLabel = state.activeRegionId !== 'all'
+      ? getRegionLabel(activeSys.id, state.activeRegionId)
+      : activeSys.name;
+    titleEl.textContent = rLabel;
+
+    let parts = activeSys.parts.filter(p => {
+      if (p.isFascia && !state.showFascia) return false;
+      if (state.activeRegionId !== 'all' && p.region !== state.activeRegionId) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !(p.latin && p.latin.toLowerCase().includes(q)) && !(p.subgroup && p.subgroup.toLowerCase().includes(q))) {
+        return false;
+      }
+      return true;
+    });
+
+    subEl.textContent = `${parts.length} structures · Click a group to focus in 3D & expand`;
+    body.innerHTML = '';
+
+    if (parts.length === 0) {
+      body.innerHTML = `<div class="text-center py-8 text-xs opacity-60">No matching structures in this region.</div>`;
+      return;
+    }
+
+    // Group by detailed sub-group (e.g. Ear Ossicles, Foot Phalanges, Cranial Bones...)
+    const groups = new Map();
+    parts.forEach(p => {
+      const g = p.subgroup || 'Other Structures';
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push(p);
+    });
+
+    if (state.isolatedSubgroups && state.isolatedSubgroups.size > 0) {
+      const bar = document.createElement('div');
+      bar.className = 'rounded-2xl bg-blue-500/15 border border-blue-400/35 px-3 py-2.5 flex items-center justify-between gap-2';
+      const names = Array.from(state.isolatedSubgroups);
+      bar.innerHTML = `
+        <div class="min-w-0">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-blue-300">Combined in Free View (${names.length})</div>
+          <div class="text-xs font-semibold truncate">${names.join(' + ')}</div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="parts-quiz-combined" class="px-2 py-1 rounded-lg bg-orange-500 hover:bg-orange-400 text-white text-[10px] font-bold transition-colors">Quiz</button>
+          <button type="button" id="parts-clear-combined" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-bold transition-colors">Show All</button>
+        </div>
+      `;
+      bar.querySelector('#parts-quiz-combined').addEventListener('click', () => {
+        state.activeSubgroup = '';
+        state.queue = [];
+        document.getElementById('parts-drawer').classList.add('hidden');
+        updateRegionHeaderUI();
+        setMode('play');
+        pickNextPart();
+      });
+      bar.querySelector('#parts-clear-combined').addEventListener('click', () => {
+        showAllHiddenAndUnisolate();
+      });
+      body.appendChild(bar);
+    }
+
+    groups.forEach((items, groupName) => {
+      const groupKey = `${activeSys.id}::${groupName}`;
+      const isExpanded = q.length > 0 || state.expandedPartsGroups.has(groupKey);
+      const isSelectedGroup = state.activeDrawerGroup === groupKey;
+      const isInCombined = state.isolatedSubgroups && state.isolatedSubgroups.has(groupName);
+      const hasAnyCombined = state.isolatedSubgroups && state.isolatedSubgroups.size > 0;
+
+      const sec = document.createElement('section');
+      sec.className = `rounded-2xl border transition-all overflow-hidden ${
+        isInCombined
+          ? 'bg-blue-500/15 border-blue-400/55'
+          : (isSelectedGroup ? 'bg-blue-500/10 border-blue-400/40' : 'bg-white/5 border-white/10')
+      }`;
+
+      const hdr = document.createElement('div');
+      hdr.className = 'flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer hover:bg-white/5 transition-colors select-none';
+      hdr.innerHTML = `
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="w-4 h-4 shrink-0 ${isSelectedGroup || isInCombined ? 'text-blue-400' : 'opacity-65'}"></i>
+          <h4 class="text-xs font-extrabold uppercase tracking-wider truncate ${isSelectedGroup || isInCombined ? 'text-blue-300' : 'opacity-90'}">${groupName}</h4>
+          <span class="text-[11px] font-bold px-1.5 py-0.5 rounded-md bg-white/10 opacity-75 shrink-0">${items.length}</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" class="isolate-subgroup-btn px-2 py-1 rounded-lg ${isInCombined ? 'bg-blue-600 text-white' : 'bg-blue-500/15 hover:bg-blue-500/30 text-blue-300'} text-[10px] font-bold transition-colors">
+            ${isInCombined ? '✓ Shown' : (hasAnyCombined ? '+ Add' : 'Isolate')}
+          </button>
+          <button type="button" class="quiz-subgroup-btn px-2 py-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/30 text-orange-300 text-[10px] font-bold transition-colors">
+            Quiz
+          </button>
+        </div>
+      `;
+
+      // Clicking the group row focuses & highlights that group in 3D AND toggles its dropdown while keeping the Parts menu open
+      hdr.addEventListener('click', () => {
+        if (state.expandedPartsGroups.has(groupKey)) {
+          state.expandedPartsGroups.delete(groupKey);
+        } else {
+          state.expandedPartsGroups.add(groupKey);
+        }
+        state.activeDrawerGroup = groupKey;
+        focusPartsGroupIn3D(items, groupName);
+        renderPartsDrawer();
+      });
+
+      hdr.querySelector('.isolate-subgroup-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        isolateSubgroup(groupName);
+        renderPartsDrawer();
+      });
+
+      hdr.querySelector('.quiz-subgroup-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.activeSubgroup = groupName;
+        state.queue = [];
+        document.getElementById('parts-drawer').classList.add('hidden');
+        updateRegionHeaderUI();
+        setMode('play');
+        pickNextPart();
+      });
+      sec.appendChild(hdr);
+
+      // Per-group opacity slider (always accessible even when collapsed)
+      const gOpPct = Math.round(((state.subgroupOpacity[groupName] !== undefined ? state.subgroupOpacity[groupName] : 1)) * 100);
+      const opRow = document.createElement('div');
+      opRow.className = 'flex items-center gap-2 px-3 pb-2 pt-0.5 text-[10px] opacity-80';
+      opRow.innerHTML = `
+        <i data-lucide="droplet" class="w-3 h-3 shrink-0 opacity-65"></i>
+        <input type="range" min="0" max="100" value="${gOpPct}" class="group-opacity-slider flex-1 h-1.5 accent-orange-400 cursor-pointer" title="Adjust ${groupName} opacity" />
+        <span class="group-opacity-val w-7 text-right font-mono tabular-nums">${gOpPct}%</span>
+      `;
+      const gSlider = opRow.querySelector('.group-opacity-slider');
+      const gVal = opRow.querySelector('.group-opacity-val');
+      ['click', 'pointerdown', 'mousedown'].forEach(ev => opRow.addEventListener(ev, e => e.stopPropagation()));
+      gSlider.addEventListener('input', (e) => {
+        const pct = Number(e.target.value);
+        gVal.textContent = `${pct}%`;
+        if (pct >= 100) delete state.subgroupOpacity[groupName];
+        else state.subgroupOpacity[groupName] = pct / 100;
+        applyXRayToScene();
+      });
+      sec.appendChild(opRow);
+
+      if (isExpanded) {
+        const grid = document.createElement('div');
+        grid.className = 'grid grid-cols-1 gap-1.5 px-2.5 pb-2.5 pt-1 border-t border-white/10';
+
+        items.forEach(part => {
+          const isMastered = !!state.mastered[part.id];
+          const isMissed = !!(state.srs[part.id] && state.srs[part.id].missed);
+          const isActive = state.currentPart && state.currentPart.id === part.id;
+          const pOpPct = Math.round(((state.partOpacity[part.id] !== undefined ? state.partOpacity[part.id] : 1)) * 100);
+
+          const card = document.createElement('div');
+          card.className = `text-left px-2.5 py-2 rounded-xl border transition-all cursor-pointer ${
+            isActive
+              ? 'bg-blue-500/20 border-blue-400/60'
+              : 'bg-white/5 border-white/5 hover:bg-white/10'
+          }`;
+          const dotCls = isMastered
+            ? 'bg-emerald-400 border-emerald-300'
+            : isMissed
+              ? 'bg-rose-400 border-rose-300'
+              : 'border-slate-400/60 bg-transparent';
+
+          card.innerHTML = `
+            <div class="flex items-start gap-2">
+              <span class="w-2 h-2 rounded-full border-2 mt-1 shrink-0 ${dotCls}"></span>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-bold leading-snug">${part.name}</div>
+                <div class="text-[10px] opacity-60 truncate mt-0.5">${part.side ? part.side + (part.latin ? ' · ' : '') : ''}${part.latin || ''}</div>
+              </div>
+            </div>
+            <div class="part-op-wrap flex items-center gap-2 mt-1.5 pl-4 text-[10px] opacity-75">
+              <input type="range" min="0" max="100" value="${pOpPct}" class="part-opacity-slider flex-1 h-1 accent-orange-400 cursor-pointer" title="Adjust ${part.name} opacity" />
+              <span class="part-opacity-val w-7 text-right font-mono tabular-nums">${pOpPct}%</span>
+            </div>
+          `;
+          const pWrap = card.querySelector('.part-op-wrap');
+          const pSlider = card.querySelector('.part-opacity-slider');
+          const pVal = card.querySelector('.part-opacity-val');
+          ['click', 'pointerdown', 'mousedown'].forEach(ev => pWrap.addEventListener(ev, e => e.stopPropagation()));
+          pSlider.addEventListener('input', (e) => {
+            const pct = Number(e.target.value);
+            pVal.textContent = `${pct}%`;
+            if (pct >= 100) delete state.partOpacity[part.id];
+            else state.partOpacity[part.id] = pct / 100;
+            if (state.currentPart && state.currentPart.id === part.id && pct < 100) {
+              restoreHighlightedMaterials();
+              state.currentPart = null;
+            }
+            applyXRayToScene();
+          });
+          card.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.activeDrawerGroup = groupKey;
+            setMode('explore');
+            selectExplorePart(part, activeSys);
+            renderPartsDrawer();
+          });
+          grid.appendChild(card);
+        });
+
+        sec.appendChild(grid);
+      }
+
+      body.appendChild(sec);
+    });
+
+    if (window.lucide) lucide.createIcons();
+    body.scrollTop = prevScroll;
+  }
+
+  function renderTopicsModal() {
+    const tabsEl = document.getElementById('system-tabs');
+    const grid = document.getElementById('topics-grid');
+    const total = state.systems.reduce((sum, s) => sum + (s.count || s.parts.length || 0), 0);
+    document.getElementById('total-atlas-count').textContent = `${total.toLocaleString()} structures`;
+
+    if (!state.modalSystemId) state.modalSystemId = state.activeSystemId || (state.systems[0] && state.systems[0].id);
+
+    tabsEl.innerHTML = '';
+    state.systems.filter(s => !String(s.id).startsWith('hubmap_')).forEach(sys => {
+      const isSel = sys.id === state.modalSystemId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 border transition-all ${
+        isSel ? 'bg-orange-500 text-white border-orange-400 shadow-sm' : 'bg-white/5 border-white/10 opacity-80 hover:opacity-100'
+      }`;
+      btn.innerHTML = `<i data-lucide="${sys.icon}" class="w-3.5 h-3.5"></i><span>${sys.short}</span>`;
+      btn.addEventListener('click', () => {
+        state.modalSystemId = sys.id;
+        renderTopicsModal();
+      });
+      tabsEl.appendChild(btn);
+    });
+
+    // Dedicated High-Detail Organs (HuBMAP CC BY 4.0) tab
+    if (state.hubmapOrgans && state.hubmapOrgans.length > 0) {
+      const isSel = state.modalSystemId === 'hubmap_organs';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 flex items-center gap-1.5 border transition-all ${
+        isSel ? 'bg-blue-600 text-white border-blue-400 shadow-sm' : 'bg-blue-500/10 border-blue-400/25 text-blue-300 hover:bg-blue-500/20'
+      }`;
+      btn.innerHTML = `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>HD Organs (HuBMAP)</span>`;
+      btn.addEventListener('click', () => {
+        state.modalSystemId = 'hubmap_organs';
+        renderTopicsModal();
+      });
+      tabsEl.appendChild(btn);
+    }
+
+    if (state.modalSystemId === 'hubmap_organs') {
+      grid.innerHTML = '';
+      state.hubmapOrgans.forEach(org => {
+        let sysObj = state.systems.find(s => s.id === org.id);
+        if (!sysObj) {
+          sysObj = {
+            id: org.id,
+            name: org.name,
+            short: org.name.replace(/\s*\([^)]*\)/g, ''),
+            file: org.file,
+            count: 0,
+            rawNames: [],
+            icon: org.id.includes('heart') ? 'heart-pulse' : (org.id.includes('brain') ? 'brain' : (org.id.includes('eye') ? 'eye' : 'activity')),
+            accent: '#3b82f6',
+            desc: `${org.source} — Isolated high-detail 3D organ model`,
+            loaded: false,
+            parts: []
+          };
+          state.systems.push(sysObj);
+        }
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+          state.activeSystemId === sysObj.id ? 'bg-blue-500/15 border-blue-400/50' : 'bg-white/5 border-white/10 hover:bg-white/10'
+        }`;
+        card.innerHTML = `
+          <div>
+            <div class="flex items-center gap-2.5 mb-1.5">
+              <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-blue-500/20 text-blue-300">
+                <i data-lucide="${sysObj.icon}" class="w-4 h-4"></i>
+              </span>
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${sysObj.name}</div>
+                <div class="text-[11px] opacity-65">${sysObj.loaded ? `${sysObj.parts.length} sub-structures` : org.source}</div>
+              </div>
+            </div>
+            <p class="text-xs opacity-70 leading-relaxed">Standalone isolated high-detail 3D organ from the NIH HuBMAP Human Reference Atlas (CC BY 4.0).</p>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <button type="button" class="org-explore-btn flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition-colors">
+              Explore Isolated
+            </button>
+            <button type="button" class="org-play-btn flex-1 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-xs transition-colors">
+              Play Quiz
+            </button>
+          </div>
+        `;
+        card.querySelector('.org-explore-btn').addEventListener('click', () => {
+          showAllHiddenAndUnisolate();
+          selectSystemAndRegion(sysObj, 'all', true, 'explore');
+        });
+        card.querySelector('.org-play-btn').addEventListener('click', () => {
+          showAllHiddenAndUnisolate();
+          selectSystemAndRegion(sysObj, 'all', false, 'play');
+        });
+        grid.appendChild(card);
+      });
+      if (window.lucide) lucide.createIcons();
+      return;
+    }
+
+    const sys = state.systems.find(s => s.id === state.modalSystemId) || state.systems[0];
+    grid.innerHTML = '';
+    if (!sys) return;
+
+    const regions = SYSTEM_REGIONS[sys.id] || [{ id: 'all', label: sys.name, icon: sys.icon, desc: sys.desc }];
+    regions.forEach(reg => {
+      let regCount = 0;
+      let mastered = 0;
+      if (sys.loaded) {
+        const regParts = sys.parts.filter(p => (!p.isFascia || state.showFascia) && (reg.id === 'all' || p.region === reg.id));
+        regCount = regParts.length;
+        mastered = regParts.filter(p => state.mastered[p.id]).length;
+      } else if (reg.id === 'all') {
+        regCount = sys.count || 0;
+      }
+      const pct = regCount > 0 ? Math.round((mastered / regCount) * 100) : 0;
+      const isCurrent = (state.activeSystemId === sys.id && state.activeRegionId === reg.id);
+
+      const card = document.createElement('div');
+      card.className = `rounded-2xl p-4 border transition-all flex flex-col justify-between gap-3 ${
+        isCurrent ? 'bg-orange-500/15 border-orange-400/50' : 'bg-white/5 border-white/10 hover:bg-white/10'
+      }`;
+      card.innerHTML = `
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background: ${sys.accent}22; color: ${sys.accent};">
+                <i data-lucide="${reg.icon || sys.icon}" class="w-4 h-4"></i>
+              </span>
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${reg.label}</div>
+                <div class="text-[11px] opacity-65">${regCount > 0 ? `${regCount} structures` : 'Instant 3D isolate'}</div>
+              </div>
+            </div>
+            ${regCount > 0 ? `<span class="text-xs font-extrabold tabular-nums" style="color: ${sys.accent};">${pct}%</span>` : ''}
+          </div>
+          <p class="text-xs opacity-70 leading-relaxed">${reg.desc}</p>
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <button type="button" class="reg-play-btn flex-1 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-white font-bold text-xs transition-colors">
+            Play Quiz
+          </button>
+          <button type="button" class="reg-explore-btn flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/15 font-bold text-xs transition-colors">
+            Sub-Parts
+          </button>
+        </div>
+      `;
+
+      card.querySelector('.reg-play-btn').addEventListener('click', () => {
+        selectSystemAndRegion(sys, reg.id, false, 'play');
+      });
+      card.querySelector('.reg-explore-btn').addEventListener('click', () => {
+        selectSystemAndRegion(sys, reg.id, true, 'explore');
+      });
+      grid.appendChild(card);
+    });
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function renderLayersDrawer() {
+    const list = document.getElementById('layers-list');
+    if (!list) return;
+    list.innerHTML = '';
+    state.systems.forEach(sys => {
+      const isVis = state.visibleSystems.has(sys.id);
+      const isGhost = state.ghostSystems.has(sys.id);
+      const row = document.createElement('div');
+      row.className = `flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border transition-colors ${
+        isVis ? 'bg-cyan-500/10 border-cyan-500/30' : 'bg-white/5 border-white/5 opacity-75'
+      }`;
+      row.innerHTML = `
+        <button type="button" class="layer-vis-btn flex items-center gap-2 min-w-0 flex-1 text-left">
+          <i data-lucide="${isVis ? 'eye' : 'eye-off'}" class="w-4 h-4 shrink-0 ${isVis ? 'text-cyan-400' : 'opacity-50'}"></i>
+          <div class="min-w-0">
+            <div class="text-xs font-bold truncate">${sys.short}</div>
+            <div class="text-[10px] opacity-60">${(sys.parts.length || sys.count || 0).toLocaleString()} parts</div>
+          </div>
+        </button>
+        <button type="button" title="Toggle translucent ghosting for this layer" class="layer-ghost-btn px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+          isGhost ? 'bg-amber-500/20 text-amber-300 border-amber-400/40' : 'bg-white/5 border-white/10 opacity-70 hover:opacity-100'
+        }">${isGhost ? 'Ghost' : 'Solid'}</button>
+      `;
+
+      row.querySelector('.layer-vis-btn').addEventListener('click', async () => {
+        if (isVis) {
+          if (state.visibleSystems.size <= 1) {
+            showFeedback('Keep at least one layer visible', 'warn');
+            return;
+          }
+          state.visibleSystems.delete(sys.id);
+          if (state.activeSystemId === sys.id) {
+            state.activeSystemId = Array.from(state.visibleSystems)[0];
+          }
+          syncVisibleLayers(true);
+        } else {
+          state.activeRegionId = 'all';
+          state.activeSubgroup = '';
+          if (!sys.loaded) {
+            await loadSystemGLB(sys, true);
+          } else {
+            state.visibleSystems.add(sys.id);
+            syncVisibleLayers(true);
+          }
+        }
+        state.queue = [];
+        updateStatsHUD();
+      });
+
+      row.querySelector('.layer-ghost-btn').addEventListener('click', () => {
+        if (state.ghostSystems.has(sys.id)) state.ghostSystems.delete(sys.id);
+        else state.ghostSystems.add(sys.id);
+        applyXRayToScene();
+        renderLayersDrawer();
+        sfx.tick();
+      });
+
+      list.appendChild(row);
+    });
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function renderMissedModal() {
+    const body = document.getElementById('missed-list-body');
+    const items = getDueAndMissedEntries();
+    body.innerHTML = '';
+    if (items.length === 0) {
+      body.innerHTML = `<div class="text-center py-8 text-xs opacity-65">No missed or due structures yet! Press <strong>Reveal (Esc)</strong> on tricky structures during practice and they'll automatically queue here for spaced repetition.</div>`;
+      return;
+    }
+    items.forEach(item => {
+      const sys = state.systems.find(s => s.id === item.sysId);
+      const row = document.createElement('div');
+      row.className = 'flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/5 border border-white/10';
+      row.innerHTML = `
+        <div class="min-w-0">
+          <div class="text-sm font-bold truncate">${item.name}</div>
+          <div class="text-[11px] opacity-65 truncate">${sys ? sys.short : 'Anatomy'} ${item.latin ? `· <em>${item.latin}</em>` : ''}</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${item.missed ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'}">
+            ${item.missed ? `Missed ×${item.lapses || 1}` : 'Due'}
+          </span>
+          <button type="button" class="inspect-missed-btn px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 text-[11px] font-bold">View 3D</button>
+        </div>
+      `;
+      row.querySelector('.inspect-missed-btn').addEventListener('click', async () => {
+        document.getElementById('missed-modal').classList.add('hidden');
+        state.activeRegionId = 'all';
+        state.activeSubgroup = '';
+        if (sys && (!sys.loaded || !state.visibleSystems.has(sys.id))) {
+          await loadSystemGLB(sys, false);
+        }
+        const part = sys && sys.parts.find(p => p.id === item.id);
+        if (part) {
+          setMode('explore');
+          selectExplorePart(part, sys);
+        }
+      });
+      body.appendChild(row);
+    });
+  }
+
+  function renderExploreCard(part, sys) {
+    document.getElementById('explore-system').textContent = part.subgroup ? `${sys ? sys.short : 'Anatomy'} · ${part.subgroup}` : (sys ? sys.name : 'Anatomy Atlas');
+    document.getElementById('explore-name').textContent = part.name;
+    const latinEl = document.getElementById('explore-latin');
+    if (part.latin) {
+      latinEl.textContent = part.latin;
+      latinEl.classList.remove('hidden');
+    } else {
+      latinEl.textContent = sys ? sys.name : '';
+      latinEl.classList.toggle('hidden', !sys);
+    }
+    const subEl = document.getElementById('explore-subparts');
+    if (subEl) {
+      if (part.subparts && part.subparts.length > 0) {
+        subEl.textContent = `Includes: ${part.subparts.join(' · ')}`;
+        subEl.classList.remove('hidden');
+      } else {
+        subEl.textContent = '';
+        subEl.classList.add('hidden');
+      }
+    }
+    document.getElementById('explore-note').textContent = part.clue || 'Interactive 3D anatomical structure from the Z-Anatomy atlas.';
+    const sideEl = document.getElementById('explore-side');
+    if (part.side) {
+      sideEl.textContent = part.side;
+      sideEl.classList.remove('hidden');
+    } else {
+      sideEl.classList.add('hidden');
+    }
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    if (mode !== 'daily' && state.dailyTimerInterval) clearInterval(state.dailyTimerInterval);
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.classList.remove('bg-cyan-500', 'text-slate-950', 'shadow-sm', 'font-semibold');
+      btn.classList.add('opacity-80', 'font-medium');
+    });
+    const activeBtn = document.getElementById(`mode-${mode}`);
+    if (activeBtn) {
+      activeBtn.classList.add('bg-cyan-500', 'text-slate-950', 'shadow-sm', 'font-semibold');
+      activeBtn.classList.remove('opacity-80', 'font-medium');
+    }
+
+    const isExplore = mode === 'explore';
+    document.getElementById('play-hud').classList.toggle('hidden', isExplore);
+    document.getElementById('stats-hud').classList.toggle('hidden', isExplore);
+    document.getElementById('explore-card').classList.toggle('hidden', !isExplore);
+    document.getElementById('explore-search-bar').classList.toggle('hidden', !isExplore);
+    document.getElementById('daily-banner').classList.toggle('hidden', mode !== 'daily');
+    document.getElementById('review-banner').classList.toggle('hidden', mode !== 'review');
+
+    if (isExplore) {
+      const sys = getActiveSystem();
+      if (state.currentPart) renderExploreCard(state.currentPart, sys);
+    } else {
+      document.getElementById('answer-input').focus();
+    }
+  }
+
+  function updateStudioLighting() {
+    const lights = window._studioLights;
+    if (!lights) return;
+    if (state.dark) {
+      lights.hemi.color.setHex(0xf1f5f9);
+      lights.hemi.groundColor.setHex(0x1e293b);
+      lights.hemi.intensity = 0.44;
+      lights.key.intensity = 1.65;
+      lights.fill.color.setHex(0x94a3b8);
+      lights.fill.intensity = 0.24;
+      lights.rim.color.setHex(0xe2e8f0);
+      lights.rim.intensity = 0.30;
+      if (renderer) renderer.toneMappingExposure = 0.98;
+    } else {
+      // AnatoMax-style sculpted matte studio lighting with deep orbital & suture contrast
+      lights.hemi.color.setHex(0xffffff);
+      lights.hemi.groundColor.setHex(0x2b3340);
+      lights.hemi.intensity = 0.44;
+      lights.key.intensity = 1.68;
+      lights.fill.color.setHex(0xcbd5e1);
+      lights.fill.intensity = 0.22;
+      lights.rim.color.setHex(0xffffff);
+      lights.rim.intensity = 0.26;
+      if (renderer) renderer.toneMappingExposure = 0.96;
+    }
+  }
+
+  function applyTheme() {
+    document.documentElement.classList.toggle('dark', state.dark);
+    const btn = document.getElementById('btn-theme');
+    btn.innerHTML = `<i data-lucide="${state.dark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+    btn.title = state.dark ? 'Switch to AnatoMax Light Studio theme' : 'Switch to Dark Studio theme';
+    updateStudioLighting();
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function applySoundIcon() {
+    sfx.enabled = state.sound;
+    document.getElementById('btn-sound').innerHTML = `<i data-lucide="${state.sound ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>`;
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function applyRegionFilter(text) {
+    state.filterText = (text || '').trim();
+    const pill = document.getElementById('filter-pill');
+    if (state.filterText) {
+      document.getElementById('filter-pill-text').textContent = state.filterText;
+      pill.classList.remove('hidden');
+    } else {
+      pill.classList.add('hidden');
+    }
+    state.queue = [];
+    updateStatsHUD();
+    if (state.mode === 'play') pickNextPart();
+  }
+
+  function bindUI() {
+    document.getElementById('answer-form').addEventListener('submit', handleAnswerSubmit);
+    document.getElementById('answer-input').addEventListener('input', () => sfx.tick());
+    document.getElementById('btn-hint').addEventListener('click', showNextHint);
+    document.getElementById('btn-skip').addEventListener('click', revealAndAdvance);
+
+    const openTopics = () => {
+      state.modalSystemId = state.activeSystemId || (state.systems[0] && state.systems[0].id);
+      renderTopicsModal();
+      document.getElementById('topics-modal').classList.remove('hidden');
+    };
+    document.getElementById('mode-topics').addEventListener('click', openTopics);
+    document.getElementById('active-pack-badge').addEventListener('click', openTopics);
+
+    document.getElementById('mode-play').addEventListener('click', () => {
+      setMode('play');
+      if (!state.currentPart) pickNextPart();
+    });
+    document.getElementById('mode-daily').addEventListener('click', startDailyChallenge);
+    document.getElementById('mode-review').addEventListener('click', () => {
+      const due = getDueAndMissedEntries();
+      if (due.length === 0) {
+        renderMissedModal();
+        document.getElementById('missed-modal').classList.remove('hidden');
+        return;
+      }
+      setMode('review');
+      pickNextPart();
+    });
+    document.getElementById('mode-explore').addEventListener('click', () => setMode('explore'));
+
+    // Parts Drawer Controls (AnatoMax Sub-Parts List)
+    const togglePartsDrawer = () => {
+      const d = document.getElementById('parts-drawer');
+      const willShow = d.classList.contains('hidden');
+      if (willShow) renderPartsDrawer();
+      d.classList.toggle('hidden');
+      sfx.tick();
+    };
+    document.getElementById('btn-parts-drawer').addEventListener('click', togglePartsDrawer);
+    document.getElementById('explore-open-parts').addEventListener('click', () => {
+      renderPartsDrawer();
+      document.getElementById('parts-drawer').classList.remove('hidden');
+    });
+    document.getElementById('close-parts-drawer').addEventListener('click', () => {
+      document.getElementById('parts-drawer').classList.add('hidden');
+    });
+    document.getElementById('parts-drawer-search').addEventListener('input', renderPartsDrawer);
+    document.getElementById('btn-drawer-quiz-all').addEventListener('click', () => {
+      state.activeSubgroup = '';
+      state.queue = [];
+      document.getElementById('parts-drawer').classList.add('hidden');
+      updateRegionHeaderUI();
+      setMode('play');
+      pickNextPart();
+    });
+
+    // Clear Region Isolation -> Full Body
+    document.getElementById('btn-clear-region').addEventListener('click', () => {
+      state.activeRegionId = 'all';
+      state.activeSubgroup = '';
+      state.queue = [];
+      syncVisibleLayers(false);
+      updateStatsHUD();
+      if (state.mode === 'play') pickNextPart();
+    });
+
+    // Multi-Layer Drawer
+    document.getElementById('btn-layers').addEventListener('click', () => {
+      renderLayersDrawer();
+      document.getElementById('layers-drawer').classList.toggle('hidden');
+      sfx.tick();
+    });
+    document.getElementById('close-layers').addEventListener('click', () => {
+      document.getElementById('layers-drawer').classList.add('hidden');
+    });
+    document.getElementById('toggle-quiz-all-layers').addEventListener('change', (e) => {
+      state.quizAllVisible = e.target.checked;
+      state.queue = [];
+      syncVisibleLayers(true);
+      updateStatsHUD();
+      if (state.mode === 'play') pickNextPart();
+    });
+    document.getElementById('toggle-show-fascia').addEventListener('change', (e) => {
+      state.showFascia = e.target.checked;
+      state.queue = [];
+      applyActiveHighlight();
+      updateStatsHUD();
+      if (!document.getElementById('parts-drawer').classList.contains('hidden')) renderPartsDrawer();
+      sfx.tick();
+    });
+
+    const openMissed = () => {
+      renderMissedModal();
+      document.getElementById('missed-modal').classList.remove('hidden');
+    };
+    document.getElementById('btn-open-missed').addEventListener('click', openMissed);
+    document.getElementById('btn-view-missed-list').addEventListener('click', openMissed);
+    document.getElementById('close-missed').addEventListener('click', () => {
+      document.getElementById('missed-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-clear-missed').addEventListener('click', () => {
+      Object.values(state.srs).forEach(r => { r.missed = false; });
+      saveStorage();
+      renderMissedModal();
+      updateStatsHUD();
+      showFeedback('Cleared missed flags', 'warn');
+    });
+    document.getElementById('btn-start-missed-quiz').addEventListener('click', () => {
+      document.getElementById('missed-modal').classList.add('hidden');
+      if (getDueAndMissedEntries().length === 0) {
+        showFeedback('No structures due for review yet', 'warn');
+        return;
+      }
+      setMode('review');
+      pickNextPart();
+    });
+
+    document.getElementById('explore-hide-btn').addEventListener('click', () => {
+      hideSelectedPart();
+    });
+    document.getElementById('explore-isolate-btn').addEventListener('click', () => {
+      if (state.currentPart) toggleIsolatePart(state.currentPart);
+    });
+    document.getElementById('btn-undo-hide').addEventListener('click', () => {
+      undoLastHide();
+    });
+    document.getElementById('btn-show-all-hidden').addEventListener('click', () => {
+      showAllHiddenAndUnisolate();
+    });
+    document.getElementById('explore-start-quiz').addEventListener('click', () => {
+      setMode('play');
+      pickNextPart();
+    });
+
+    const expInput = document.getElementById('explore-search-input');
+    const expRes = document.getElementById('explore-search-results');
+    expInput.addEventListener('input', () => {
+      const q = expInput.value.trim().toLowerCase();
+      if (!q) { expRes.classList.add('hidden'); return; }
+      const pool = [];
+      state.systems.forEach(s => { if (state.visibleSystems.has(s.id)) s.parts.forEach(p => pool.push({ part: p, sys: s })); });
+      const matches = pool.filter(({ part }) =>
+        part.name.toLowerCase().includes(q) || (part.latin && part.latin.toLowerCase().includes(q))
+      ).slice(0, 18);
+      if (matches.length === 0) { expRes.classList.add('hidden'); return; }
+      expRes.innerHTML = '';
+      matches.forEach(({ part, sys }) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'w-full text-left px-3 py-1.5 rounded-xl hover:bg-white/10 text-xs flex items-center justify-between gap-2';
+        b.innerHTML = `<span class="font-semibold truncate">${part.name}${part.side ? ` (${part.side})` : ''}</span><span class="text-[10px] opacity-55 italic truncate">${part.subgroup || sys.short}</span>`;
+        b.addEventListener('click', () => {
+          selectExplorePart(part, sys);
+          expRes.classList.add('hidden');
+          expInput.value = '';
+        });
+        expRes.appendChild(b);
+      });
+      expRes.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-apply-filter').addEventListener('click', () => {
+      applyRegionFilter(document.getElementById('deck-filter-input').value);
+      document.getElementById('topics-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-clear-filter').addEventListener('click', () => {
+      document.getElementById('deck-filter-input').value = '';
+      applyRegionFilter('');
+    });
+
+    document.getElementById('close-topics').addEventListener('click', () => document.getElementById('topics-modal').classList.add('hidden'));
+    document.getElementById('btn-reset-progress').addEventListener('click', () => {
+      state.mastered = {};
+      state.srs = {};
+      state.streak = 0;
+      saveStorage();
+      renderTopicsModal();
+      updateStatsHUD();
+      showFeedback('Mastery progress reset', 'warn');
+    });
+
+    document.getElementById('btn-xray').addEventListener('click', () => {
+      state.xray = !state.xray;
+      document.getElementById('btn-xray').classList.toggle('text-cyan-400', state.xray);
+      document.getElementById('btn-xray').classList.toggle('bg-cyan-500/15', state.xray);
+      applyXRayToScene();
+      sfx.tick();
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      camCtrl.targetDistance = Math.max(0.18, camCtrl.targetDistance * 0.78);
+      sfx.tick();
+    });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      camCtrl.targetDistance = Math.min(6.5, camCtrl.targetDistance * 1.28);
+      sfx.tick();
+    });
+    document.getElementById('btn-focus').addEventListener('click', () => { focusPartCamera(state.currentPart); sfx.tick(); });
+    document.getElementById('btn-reset-view').addEventListener('click', () => { frameActiveRegionOrBody(); sfx.tick(); });
+    document.getElementById('btn-autorotate').addEventListener('click', () => {
+      state.autoRotate = !state.autoRotate;
+      document.getElementById('btn-autorotate').classList.toggle('text-cyan-400', state.autoRotate);
+      sfx.tick();
+    });
+
+    document.getElementById('btn-sound').addEventListener('click', () => { state.sound = !state.sound; applySoundIcon(); saveStorage(); });
+    document.getElementById('btn-theme').addEventListener('click', () => { state.dark = !state.dark; applyTheme(); saveStorage(); });
+
+    document.getElementById('btn-import').addEventListener('click', () => document.getElementById('import-modal').classList.remove('hidden'));
+    document.getElementById('close-import').addEventListener('click', () => document.getElementById('import-modal').classList.add('hidden'));
+    document.getElementById('btn-credits').addEventListener('click', () => document.getElementById('credits-modal').classList.remove('hidden'));
+    document.getElementById('close-credits').addEventListener('click', () => document.getElementById('credits-modal').classList.add('hidden'));
+
+    const fileInput = document.getElementById('glb-file-input');
+    fileInput.addEventListener('change', (e) => { if (e.target.files && e.target.files[0]) handleGLBFile(e.target.files[0]); });
+    const dropZone = document.getElementById('drop-zone');
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('border-cyan-400'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('border-cyan-400'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('border-cyan-400');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) handleGLBFile(e.dataTransfer.files[0]);
+    });
+
+    document.getElementById('btn-summary-continue').addEventListener('click', () => {
+      document.getElementById('summary-modal').classList.add('hidden');
+      setMode('play');
+      pickNextPart();
+    });
+    document.getElementById('btn-copy-score').addEventListener('click', () => {
+      const score = document.getElementById('sum-score').textContent;
+      const time = document.getElementById('sum-time').textContent;
+      const grid = document.getElementById('sum-grid').textContent;
+      const text = `AnatoType Daily ${new Date().toISOString().slice(0, 10)}\n${grid}\nScore: ${score} · Time: ${time}`;
+      const copyFallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(copyFallback);
+      else copyFallback();
+      document.getElementById('btn-copy-score').innerHTML = '<i data-lucide="check" class="w-4 h-4"></i> Copied!';
+      if (window.lucide) lucide.createIcons();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const isTyping = document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA');
+      if (e.key === 'Tab' && state.mode !== 'explore') {
+        e.preventDefault();
+        showNextHint();
+      } else if (e.key === 'Escape') {
+        const modals = ['topics-modal', 'import-modal', 'summary-modal', 'credits-modal', 'missed-modal', 'parts-drawer'];
+        const openModal = modals.find(id => !document.getElementById(id).classList.contains('hidden'));
+        if (openModal) document.getElementById(openModal).classList.add('hidden');
+        else if (state.mode !== 'explore') revealAndAdvance();
+      } else if (!isTyping && e.key === ' ') {
+        e.preventDefault();
+        focusPartCamera(state.currentPart);
+      } else if (!isTyping && e.key === 'ArrowUp') {
+        e.preventDefault();
+        panCameraByPixels(0, 65);
+      } else if (!isTyping && e.key === 'ArrowDown') {
+        e.preventDefault();
+        panCameraByPixels(0, -65);
+      } else if (!isTyping && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        panCameraByPixels(65, 0);
+      } else if (!isTyping && e.key === 'ArrowRight') {
+        e.preventDefault();
+        panCameraByPixels(-65, 0);
+      } else if (!isTyping && (e.key === 'h' || e.key === 'H') && state.mode === 'explore') {
+        e.preventDefault();
+        hideSelectedPart();
+      } else if (!isTyping && (e.key === 'u' || e.key === 'U') && state.hiddenHistory.length > 0) {
+        e.preventDefault();
+        undoLastHide();
+      }
+    });
+  }
+
+  // =========================================================================
+  // 9. BOOTSTRAP: LOAD LOCAL OFFLINE Z-ANATOMY INDEX & FIRST SYSTEM
+  // =========================================================================
+  async function bootstrapAtlas() {
+    showLoading('Loading Offline Z-Anatomy Atlas...', '2,827 structures, body regions & HD HuBMAP organs');
+
+    const [sysRaw, lexRaw, defRaw, hubRaw] = await Promise.all([
+      fetchJsonWithFallback('data/systems.json'),
+      fetchJsonWithFallback('data/lexicon.json'),
+      fetchJsonWithFallback('data/definitions.json'),
+      fetchJsonWithFallback('data/hubmap_organs.json')
+    ]);
+
+    if (lexRaw) state.lexicon = lexRaw;
+    if (defRaw) state.definitions = defRaw;
+    if (Array.isArray(hubRaw)) state.hubmapOrgans = hubRaw;
+
+    if (sysRaw) {
+      state.systems = normalizeSystemsIndex(sysRaw);
+    }
+
+    if (state.systems.length > 0) {
+      const startSys = state.systems.find(s => s.id.includes('skel')) || state.systems[0];
+      const ok = await loadSystemGLB(startSys);
+      if (ok) {
+        setMode('play');
+        pickNextPart();
+        return;
+      }
+    }
+
+    hideLoading();
+    showFeedback('Please launch using "Play AnatoType.bat" so local 3D models can load.', 'error');
+  }
+
+  window.onload = () => {
+    loadStorage();
+    applyTheme();
+    applySoundIcon();
+    initThree();
+    bindUI();
+    if (window.lucide) lucide.createIcons();
+    if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    bootstrapAtlas();
+  };
+})();
+</script>
+</body>
+</html>

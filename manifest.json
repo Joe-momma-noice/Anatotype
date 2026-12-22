@@ -1,0 +1,18 @@
+{
+  "name": "AnatoType — 3D Human Anatomy",
+  "short_name": "AnatoType",
+  "description": "Interactive 3D Human Anatomy explorer and typing quiz with 2,800+ structures, layer peeling, organ isolation, and HD HuBMAP models.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080b12",
+  "theme_color": "#080b12",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
